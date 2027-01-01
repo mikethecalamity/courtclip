@@ -1,0 +1,76 @@
+"""Getting a match onto this computer, reading its sound, and cutting clips. Everything that touches files or other programs."""
+import re
+import subprocess
+from pathlib import Path
+
+import imageio_ffmpeg
+import numpy as np
+
+from .whistles import SR
+
+FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
+# One video only: a playlist or channel link would download everything in it
+LINK = re.compile(
+    r"https://(?:(?:www\.|m\.)?youtube\.com/(?:watch\?(?:[\w=&.%-]*&)?v=|live/|shorts/)|youtu\.be/)[\w-]{11}(?:[?&][\w=&.%-]*)?"
+)
+
+
+def _run(args):
+    # A list, never a shell string: links, titles and file names are untrusted (SPEC.md)
+    done = subprocess.run([FFMPEG, "-v", "error", "-y", *map(str, args)], capture_output=True)
+    if done.returncode:
+        raise RuntimeError(done.stderr.decode(errors="replace").strip()[-400:] or "ffmpeg failed")
+
+
+def download(link, folder):
+    """Downloads a YouTube link into `folder`. Returns (file, title). The file is named by the video's id, never its title."""
+    if not LINK.fullmatch(link):
+        raise ValueError("That isn't a YouTube link")
+    import yt_dlp
+
+    folder.mkdir(parents=True, exist_ok=True)
+    options = {
+        "format": "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[ext=mp4]/b",
+        "outtmpl": str(folder / "%(id)s.%(ext)s"),
+        "merge_output_format": "mp4",
+        "ffmpeg_location": FFMPEG,
+        "noplaylist": True,
+        "quiet": True,
+        "no_warnings": True,
+    }
+    with yt_dlp.YoutubeDL(options) as ydl:
+        info = ydl.extract_info(link, download=True)
+    if not re.fullmatch(r"[\w-]{6,20}", info["id"]):
+        raise ValueError("Unexpected video id")
+    return Path(info["requested_downloads"][0]["filepath"]), info.get("title") or info["id"]
+
+
+def sound(file, seconds=60):
+    """The match's sound as pieces of mono samples at SR, `seconds` at a time, so a 3-hour match never sits in memory whole."""
+    want = SR * seconds * 4
+    with subprocess.Popen(
+        [FFMPEG, "-v", "error", "-i", str(file), "-vn", "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"], stdout=subprocess.PIPE
+    ) as ffmpeg:
+        while True:
+            piece = ffmpeg.stdout.read(want)
+            if not piece:
+                break
+            yield np.frombuffer(piece[: len(piece) // 4 * 4], dtype="<f4")
+    if ffmpeg.returncode:
+        raise RuntimeError("Couldn't read the sound of that video")
+
+
+def cut(file, start, end, out):
+    """A quick copy of one stretch, for looking at. It may start a moment early, at the frame before `start` that can stand alone."""
+    start = max(0, start)
+    _run(["-ss", f"{start:.2f}", "-i", file, "-t", f"{end - start:.2f}", "-c", "copy", "-avoid_negative_ts", "make_zero", out])
+
+
+def cut_vertical(file, start, end, out, center=0.5, zoom=1.0):
+    """A 9:16 clip for Instagram, cut from the part of the picture around `center` (0 is the left edge, 1 the right)."""
+    start, center, zoom = max(0, start), min(1, max(0, center)), min(3, max(1, zoom))
+    height = f"ih/{zoom:.3f}"
+    width = f"{height}*9/16"
+    crop = f"crop={width}:{height}:(iw-{width})*{center:.3f}:(ih-{height})/2,scale=1080:1920,setsar=1"
+    encode = ["-vf", crop, "-c:v", "libx264", "-crf", "20", "-preset", "veryfast", "-c:a", "aac"]
+    _run(["-ss", f"{start:.2f}", "-i", file, "-t", f"{end - start:.2f}", *encode, out])

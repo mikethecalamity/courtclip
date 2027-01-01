@@ -1,0 +1,4 @@
+numpy>=2,<3
+imageio-ffmpeg==0.6.0
+# Not pinned: YouTube changes often and only a new yt-dlp keeps up
+yt-dlp

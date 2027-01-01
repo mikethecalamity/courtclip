@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CourtClip</title>
+<style>
+  :root { color-scheme: dark light; --bg: #111418; --card: #1b2027; --text: #e8eaed; --dim: #9aa3ad; --accent: #4cc38a; --line: #2c333d; }
+  @media (prefers-color-scheme: light) { :root { --bg: #f5f6f8; --card: #fff; --text: #16191d; --dim: #5b6570; --accent: #13794a; --line: #d9dde2; } }
+  body { margin: 0; font: 16px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--text); }
+  main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 96px; }
+  h1 { font-size: 24px; margin: 0 0 16px; }
+  form, .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  label { display: block; font-size: 14px; color: var(--dim); margin-bottom: 4px; }
+  input[type=url], input[type=number] { font: inherit; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); width: 100%; box-sizing: border-box; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; }
+  .row > div { flex: 1 1 220px; } .row > .small { flex: 0 1 150px; }
+  button { font: inherit; font-weight: 600; padding: 10px 18px; border-radius: 8px; border: 0; background: var(--accent); color: #fff; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  #status { margin: 16px 0; min-height: 24px; } .error { color: #e5534b; }
+  #list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; padding: 0; list-style: none; }
+  video { width: 100%; border-radius: 8px; background: #000; aspect-ratio: 16/9; }
+  .meta { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; } .why { color: var(--dim); font-size: 14px; }
+  .pick { display: flex; gap: 8px; align-items: center; font-size: 16px; color: var(--text); margin: 8px 0 0; }
+  .pick input { width: 20px; height: 20px; }
+  #bar { position: fixed; left: 0; right: 0; bottom: 0; background: var(--card); border-top: 1px solid var(--line); padding: 12px 16px; }
+  #bar .row { max-width: 1100px; margin: 0 auto; }
+</style>
+</head>
+<body>
+<main>
+  <h1>CourtClip</h1>
+  <form id="form">
+    <div class="row">
+      <div><label for="link">YouTube link to a full match</label><input id="link" type="url" required placeholder="https://youtu.be/…"></div>
+      <div class="small"><label for="points">Points played (optional)</label><input id="points" type="number" min="1" max="999"></div>
+      <button id="go">Find rallies</button>
+    </div>
+  </form>
+  <p id="status" role="status" aria-live="polite"></p>
+  <ul id="list"></ul>
+</main>
+<div id="bar" hidden>
+  <div class="row">
+    <div class="small"><label for="center">Crop: left 0 – right 1</label><input id="center" type="number" min="0" max="1" step="0.05" value="0.5"></div>
+    <div class="small"><label for="zoom">Zoom: 1 – 3</label><input id="zoom" type="number" min="1" max="3" step="0.1" value="1.2"></div>
+    <button id="export" disabled>Export picked clips</button>
+    <div id="exported" role="status" aria-live="polite"></div>
+  </div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const post = (path, body) => fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+  .then(async (r) => ({ ok: r.ok, ...(await r.json()) }))
+  .catch(() => ({ ok: false, error: "CourtClip isn't running. Start it again." }));
+const clock = (s) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+let shown = "";
+function draw(state) {
+  const working = state.status === "working";
+  $("go").disabled = working;
+  const status = $("status");
+  if (state.status !== "idle") status.className = state.status === "error" ? "error" : "";
+  if (working) status.textContent = state.step + "… A full match can take a while.";
+  else if (state.status === "error") status.textContent = state.error;
+  else if (state.status === "done") {
+    let text = `${state.title}: ${state.found} rallies found`;
+    if (state.points) text += `, ${state.points} points played (${state.found - state.points >= 0 ? "+" : ""}${state.found - state.points})`;
+    status.textContent = text + `. The top ${state.rallies.length} are below, best first.`;
+  }
+  const key = JSON.stringify(state.rallies.map((r) => r.id)) + state.title;
+  if (key === shown) return;
+  shown = key;
+  const list = $("list");
+  list.textContent = "";
+  state.rallies.forEach((rally, i) => {
+    const item = document.createElement("li");
+    item.className = "card";
+    const video = Object.assign(document.createElement("video"), { src: rally.clip, controls: true, preload: "metadata" });
+    const meta = document.createElement("div");
+    meta.className = "meta";
+    const title = document.createElement("strong");
+    title.textContent = `#${i + 1} · ${clock(rally.start)} · ${Math.round(rally.end - rally.start)}s`;
+    const why = document.createElement("span");
+    why.className = "why";
+    why.textContent = rally.why;
+    meta.append(title, why);
+    const pick = document.createElement("label");
+    pick.className = "pick";
+    const box = Object.assign(document.createElement("input"), { type: "checkbox", value: rally.id });
+    box.addEventListener("change", () => { $("export").disabled = !document.querySelector("#list input:checked"); });
+    pick.append(box, "Pick this clip");
+    item.append(video, meta, pick);
+    list.append(item);
+  });
+  $("bar").hidden = !state.rallies.length;
+}
+async function poll() {
+  try { draw(await (await fetch("/state")).json()); } catch (e) { $("status").textContent = "CourtClip isn't running. Start it again."; }
+  setTimeout(poll, 1500);
+}
+$("form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const points = parseInt($("points").value, 10);
+  const answer = await post("/start", { link: $("link").value.trim(), points: points || null });
+  if (!answer.ok) { $("status").className = "error"; $("status").textContent = answer.error; }
+});
+$("export").addEventListener("click", async () => {
+  const ids = [...document.querySelectorAll("#list input:checked")].map((box) => box.value);
+  $("export").disabled = true;
+  $("exported").textContent = "Exporting…";
+  const answer = await post("/export", { ids, center: parseFloat($("center").value), zoom: parseFloat($("zoom").value) });
+  $("exported").textContent = answer.ok ? `${answer.count} saved in ${answer.folder}` : answer.error;
+  $("export").disabled = false;
+});
+poll();
+</script>
+</body>
+</html>

@@ -1,0 +1,187 @@
+"""The page on this computer: paste a link, look at the ranked rallies, pick some, export them (docs/spec/review.md).
+
+Usage:
+    python -m courtclip                       open the page
+    python -m courtclip check LINK --points N  count the rallies in a match and compare with the points played
+"""
+import argparse
+import json
+import re
+import threading
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import numpy as np
+
+from . import media
+from .rallies import find_rallies, rank
+from .whistles import HOP, find_whistles, frames
+
+HOME = Path.cwd()
+WORK, CLIPS = HOME / "work", HOME / "clips"
+PORT = 8765
+SHOWN = 30  # rallies cut for the page
+LEAD, TAIL = 2.0, 2.5  # seconds kept before the serve whistle and after the last one
+PAGE = (Path(__file__).parent / "page.html").read_bytes()
+
+job = {"status": "idle", "step": "", "title": "", "rallies": [], "error": "", "points": None, "found": 0}
+lock = threading.Lock()
+
+
+def analyse(file):
+    """Every rally in a match, in order."""
+    parts, kept = [], np.zeros(0, dtype=np.float32)
+    for piece in media.sound(file):
+        samples = np.concatenate([kept, piece])
+        parts.append(frames(samples))
+        # Carry the samples the next frame still needs, so frames stay 13 ms apart across pieces
+        kept = samples[len(parts[-1].freq) * HOP :]
+    if not parts:
+        return []
+    return find_rallies(find_whistles(*(np.concatenate(column) for column in zip(*parts))))
+
+
+def fetch(source, say=lambda step: None):
+    """A link or a file on this computer → (file, title)."""
+    if Path(source).is_file():
+        return Path(source), Path(source).stem
+    say("Downloading the match")
+    return media.download(source, WORK)
+
+
+def run(link, points):
+    def say(step):
+        with lock:
+            job["step"] = step
+
+    try:
+        file, title = fetch(link, say)
+        say("Listening for whistles")
+        rallies = analyse(file)
+        top = rank(rallies)[:SHOWN]
+        folder = WORK / file.stem
+        folder.mkdir(parents=True, exist_ok=True)
+        shown = []
+        for place, rally in enumerate(top, 1):
+            say(f"Cutting clip {place} of {len(top)}")
+            name = f"{round(rally.start):05d}.mp4"
+            media.cut(file, rally.start - LEAD, rally.end + TAIL, folder / name)
+            shown.append({"id": name, "clip": f"/clip/{file.stem}/{name}", "start": rally.start, "end": rally.end, "why": rally.why})
+        with lock:
+            job.update(status="done", step="", title=title, rallies=shown, found=len(rallies), points=points, file=str(file))
+    except Exception as error:  # the page shows it: a thread's error would otherwise be lost
+        with lock:
+            job.update(status="error", error=str(error)[:300])
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def send(self, code, body, kind="application/json"):
+        if not isinstance(body, bytes):
+            body = json.dumps(body).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def local(self):
+        # Another website open in the browser must not be able to drive this page's server
+        return self.headers.get("Host") in (f"127.0.0.1:{PORT}", f"localhost:{PORT}")
+
+    def do_GET(self):
+        if not self.local():
+            return self.send(403, {"error": "local only"})
+        if self.path == "/":
+            return self.send(200, PAGE, "text/html; charset=utf-8")
+        if self.path == "/state":
+            with lock:
+                return self.send(200, {k: v for k, v in job.items() if k != "file"})
+        clip = re.fullmatch(r"/clip/([\w-]{1,80})/(\d{5}\.mp4)", self.path)
+        if clip and (WORK / clip[1] / clip[2]).is_file():
+            return self.send(200, (WORK / clip[1] / clip[2]).read_bytes(), "video/mp4")
+        self.send(404, {"error": "not found"})
+
+    def do_POST(self):
+        if not self.local() or self.headers.get("Content-Type") != "application/json":
+            return self.send(403, {"error": "local only"})
+        try:
+            body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 100_000)))
+        except ValueError:
+            return self.send(400, {"error": "bad request"})
+        if not isinstance(body, dict) or not isinstance(body.get("ids", []), list):
+            return self.send(400, {"error": "bad request"})
+        if self.path == "/start":
+            link, points = str(body.get("link", "")).strip(), body.get("points")
+            if not media.LINK.fullmatch(link):
+                return self.send(400, {"error": "That isn't a YouTube link"})
+            with lock:
+                if job["status"] == "working":
+                    return self.send(409, {"error": "Already working on a match"})
+                job.update(status="working", step="Starting", rallies=[], error="", title="", points=None, found=0)
+            threading.Thread(target=run, args=(link, points if isinstance(points, int) and 0 < points < 1000 else None), daemon=True).start()
+            return self.send(200, {})
+        if self.path == "/export":
+            with lock:
+                file, rallies = job.get("file"), {r["id"]: r for r in job["rallies"]}
+            picked = [rallies[i] for i in body.get("ids", []) if i in rallies]
+            if not file or not picked:
+                return self.send(400, {"error": "Pick at least one clip"})
+            try:
+                center, zoom = float(body.get("center") or 0.5), float(body.get("zoom") or 1)
+            except (TypeError, ValueError):
+                return self.send(400, {"error": "Crop and zoom have to be numbers"})
+            CLIPS.mkdir(exist_ok=True)
+            try:
+                for rally in picked:
+                    out = CLIPS / f"{Path(file).stem}-{rally['id']}"
+                    media.cut_vertical(file, rally["start"] - LEAD, rally["end"] + TAIL, out, center, zoom)
+            except (RuntimeError, OSError) as error:
+                return self.send(500, {"error": str(error)[:300]})
+            return self.send(200, {"folder": str(CLIPS), "count": len(picked)})
+        self.send(404, {"error": "not found"})
+
+
+class Server(ThreadingHTTPServer):
+    allow_reuse_address = False  # on Windows a second copy could otherwise share the port, each with its own match
+
+
+def check(source, points):
+    try:
+        file, _ = fetch(source, print)
+        rallies = analyse(file)
+    except (RuntimeError, ValueError) as error:
+        return print(error)
+    print(f"Rallies found: {len(rallies)}" + (f"   Points played: {points}   Difference: {len(rallies) - points:+d}" if points else ""))
+    for place, rally in enumerate(rank(rallies)[:10], 1):
+        start = round(rally.start)
+        print(f"{place:2d}. {start // 60}:{start % 60:02d}  {rally.end - rally.start:4.1f}s  {rally.why}")
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="python -m courtclip", description="Rally clips from a full match video.")
+    sub = parser.add_subparsers(dest="command")
+    checker = sub.add_parser("check", help="count the rallies in a match and compare with the points played")
+    checker.add_argument("source", help="a YouTube link, or a video file on this computer")
+    checker.add_argument("--points", type=int, help="points played in the match: both teams' scores in every set, added up")
+    args = parser.parse_args()
+    if args.command == "check":
+        return check(args.source, args.points)
+    try:
+        server = Server(("127.0.0.1", PORT), Handler)  # this computer only, never the network
+    except OSError:
+        return print(f"CourtClip is already open at http://127.0.0.1:{PORT}")
+    print(f"CourtClip is open at http://127.0.0.1:{PORT}  (Ctrl+C here to stop)")
+    webbrowser.open(f"http://127.0.0.1:{PORT}")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

@@ -22,7 +22,12 @@ Each rule is written once; other files point to it.
 
 ## Status
 
-Nothing is built yet. The agent kit, this spec and the docs check are in place.
+Built: the page on Mike's computer (paste a YouTube link, get the longest rallies, pick, export vertical clips), and a command that
+checks a match's rally count against its score. Rallies come from whistles alone. Not built: blooper flags, the website, uploading,
+Instagram posts, following the ball when cropping.
+
+**Not proven yet:** that the rallies found are real rallies. Only the count has been checked, on one match
+(`docs/spec/detection.md`, "What was measured").
 
 ## Decisions to keep
 
@@ -43,5 +48,5 @@ Fixed, just behind the back line on one side. The near side is clear. The far si
 
 ## Working on it
 
-- Python, on Mike's computer. Checks: `python -m unittest discover -s tests` and `python tools/check_docs.py`.
+- Python, on Mike's computer (Windows). `run.bat` installs what's in `requirements.txt` and opens the page. Checks: `python -m unittest discover -s tests` and `python tools/check_docs.py`.
 - `tools/check_docs.py` fails when a doc names a file that doesn't exist. Run it after moving or renaming anything.

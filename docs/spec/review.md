@@ -1,6 +1,8 @@
 # Review
 
-Where clips are looked at and picked. Planned, not built. Part of the spec: start at `SPEC.md`.
+Where clips are looked at and picked. Part of the spec: start at `SPEC.md`.
+
+Code: `courtclip/app.py` (the page's server, and the `check` command), `courtclip/page.html` (the page), `tests/test_app.py`
 
 ## The goal
 
@@ -12,18 +14,24 @@ Two parts (Mike, Jan 1):
 
 ## Rules
 
-- **A person picks.** CourtClip ranks the rallies and uploads the top ones; people flag what's worth posting. Nothing is posted that
-  nobody looked at.
+- **A person picks.** CourtClip ranks the rallies; people choose what's worth posting. Nothing is posted that nobody looked at.
 - **Only clips are uploaded**, never the full match.
 - Mike already builds with Next.js, Supabase and Vercel, so the website would use those.
 
-## First version
+## The page (built)
 
-A page served by Mike's own computer, opened in his browser: paste a YouTube link, and the ranked rallies appear on the same page
-when the match is done. It answers only to that computer. It's there to prove the rally finding before the website is built.
+`run.bat` opens a page served by Mike's own computer (Windows; Mike, Jan 1). Paste a link to one YouTube video, and optionally the
+points played. When the match is done, the 30 longest rallies appear, longest first, each with a player and a **Pick this clip**
+box. **Export picked clips** saves them as vertical videos (`docs/spec/clips.md`).
 
-## Not decided yet
+- One match at a time.
+- The page answers only to the same computer: another website open in the browser can't drive it.
+- A playlist or channel link is refused: it would download everything in it.
 
-- Who may see the website: anyone with a link, or only people who sign in? The clips show real people.
+## The website (not built)
+
+Not decided yet:
+
+- Who may see it: anyone with a link, or only people who sign in? The clips show real people.
 - What a flag means: one flag is enough to post, or Mike still approves?
 - Where the clips are stored, and for how long.

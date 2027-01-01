@@ -8,7 +8,7 @@ about. The agents are fresh eyes on a finished change.
 | File                     | What's in it                                                           |
 | ------------------------ | ---------------------------------------------------------------------- |
 | `SPEC.md`                | The main rules, and which `docs/spec/` file covers the topic you're on |
-| `docs/spec/detection.md` | Finding rallies, ranking them, spotting bloopers                       |
+| `docs/spec/detection.md` | Finding whistles and rallies, ranking, and what's been measured        |
 | `docs/spec/review.md`    | The desktop app, and the website where people flag clips               |
 | `docs/spec/clips.md`     | Cutting, cropping and posting clips                                    |
 | `TODO.md`                | Open work, in order, and what's waiting for Mike's answer              |
