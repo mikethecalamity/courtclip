@@ -14,6 +14,7 @@ standing still before each serve, cuts the match into rallies, and shows the lon
    Then press **Find rallies**.
 
 Downloaded matches are kept in the `work` folder and exported clips in `clips`, both beside `run.bat`.
+If a clip comes out wrong, paste the run's log into a chat: the window prints its path (in the `.logs` folder).
 
 ## If YouTube refuses
 

@@ -7,21 +7,26 @@ Usage:
 import argparse
 import hashlib
 import json
+import logging
 import os
+import platform
 import re
+import subprocess
 import threading
 import webbrowser
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib.metadata import version
 from pathlib import Path
 
 import numpy as np
 
 from . import media, signin
-from .rallies import find_rallies, rank
+from .rallies import find_rallies, label, rank, signals
 from .whistles import HOP, SR, find_whistles, frames
 
 HOME = Path.cwd()
-WORK, CLIPS = HOME / "work", HOME / "clips"
+WORK, CLIPS, LOGS = HOME / "work", HOME / "clips", HOME / ".logs"
 PORT = 8765
 SHOWN = 30  # rallies cut for the page
 LEAD, TAIL = 2.0, 2.5  # seconds kept before the serve whistle and after the last one
@@ -32,6 +37,41 @@ STEPS = ("Downloading the video", "Downloading the sound", "Listening for whistl
 
 job = {"steps": [], "status": "idle", "step": "", "share": None, "title": "", "rallies": [], "error": "", "points": None, "found": 0}
 lock = threading.Lock()
+log = logging.getLogger("courtclip")
+
+
+def clock(seconds):
+    tenths = round(seconds * 10)
+    return f"{tenths // 600}:{tenths // 10 % 60:02d}.{tenths % 10}"
+
+
+def start_log():
+    """A file for this run, to paste into a chat when a clip comes out wrong. Never log a sign-in's cookies."""
+    file = LOGS / f"{datetime.now():%Y-%m-%d-%H%M%S}.log"
+    try:
+        LOGS.mkdir(exist_ok=True)
+        handler = logging.FileHandler(file, encoding="utf-8")
+    except OSError as error:
+        return print(f"No log this time: {error}")
+    handler.setFormatter(logging.Formatter("%(asctime)s %(message)s", "%H:%M:%S"))
+    log.addHandler(handler)
+    log.setLevel(logging.INFO)
+    try:
+        commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=Path(__file__).parent, capture_output=True, text=True).stdout.strip()
+    except OSError:  # no git: downloaded as a ZIP
+        commit = ""
+    log.info("CourtClip %s, Python %s, %s, yt-dlp %s", commit or "?", platform.python_version(), platform.platform(), version("yt-dlp"))
+    print(f"Log: {file}")
+
+
+def log_match(whistles, movement, rallies):
+    """What a wrong clip is worked out from: every whistle, what it was taken for and how still the players were, then the top clips."""
+    found = signals(whistles, movement)
+    lines = [f"{clock(start)} {name}" + ("" if still is None else f" {still:.2f}") for (start, _, still), name in zip(found, label(found))]
+    log.info("%d whistles, %d signals, picture %s. Time, name, stillness (low is still):\n%s",
+             len(whistles), len(found), "read" if movement else "not read", "\n".join(lines))
+    top = [f"#{place} {clock(r.start)} to {clock(r.end)}, {r.why}" for place, r in enumerate(rank(rallies)[:SHOWN], 1)]
+    log.info("%d rallies found. The top %d:\n%s", len(rallies), len(top), "\n".join(top))
 
 
 def analyse(file, say=lambda step, share=None: None):
@@ -52,10 +92,14 @@ def analyse(file, say=lambda step, share=None: None):
         # Carry the samples the next frame still needs, so frames stay 13 ms apart across pieces
         kept = samples[len(parts[-1].freq) * HOP :]
     if not parts:
+        log.info("No sound in this video")
         return []
     say(STEPS[3])
     moved = media.movement(file, seen=lambda seconds: reached(STEPS[3], seconds))
-    return find_rallies(find_whistles(*(np.concatenate(column) for column in zip(*parts))), moved)
+    whistles = find_whistles(*(np.concatenate(column) for column in zip(*parts)))
+    rallies = find_rallies(whistles, moved)
+    log_match(whistles, moved, rallies)
+    return rallies
 
 
 def fetch(source, say=lambda step, share=None: None, signed_in=False):
@@ -77,10 +121,14 @@ def run(link, points, signed_in=False):
     def say(step, share=None):
         # share: how much of the step is done, 0 to 1. None when nobody can tell
         with lock:
+            if step != job["step"]:
+                log.info(step)
             job.update(step=step, share=None if share is None else min(1, round(share, 2)))
 
+    log.info("Match: %s, points played: %s, YouTube sign-in: %s", link if media.LINK.fullmatch(link) else Path(link).name, points, signed_in)
     try:
         file, title = fetch(link, say, signed_in)
+        log.info("%s, %s", title, clock(media.length(file) or 0))
         rallies = analyse(file, say)
         top = rank(rallies)[:SHOWN]
         folder = WORK / name(file)
@@ -93,7 +141,9 @@ def run(link, points, signed_in=False):
             shown.append({"id": saved, "clip": f"/clip/{folder.name}/{saved}", "start": rally.start, "end": rally.end, "doubt": rally.doubt})
         with lock:
             job.update(status="done", step="", title=title, rallies=shown, found=len(rallies), points=points, file=str(file))
+        log.info("Done")
     except Exception as error:  # the page shows it: a thread's error would otherwise be lost
+        log.exception("Failed")
         with lock:
             job.update(status="error", error=str(error)[:300])
 
@@ -153,6 +203,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 signin.open_window()
             except (RuntimeError, OSError) as error:
+                log.exception("Sign-in window failed")
                 return self.send(500, {"error": str(error)[:300]})
             return self.send(200, {})
         if self.path == "/export":
@@ -165,12 +216,15 @@ class Handler(BaseHTTPRequestHandler):
                 center, zoom = float(body.get("center", 0.5)), float(body.get("zoom", 1))
             except (TypeError, ValueError, OverflowError):
                 return self.send(400, {"error": "Crop and zoom have to be numbers"})
+            places = [f"#{place}" for place, rally in enumerate(rallies.values(), 1) if rally in picked]
+            log.info("Exporting %s, crop %s, zoom %s", " ".join(places), center, zoom)
             CLIPS.mkdir(exist_ok=True)
             try:
                 for rally in picked:
                     out = CLIPS / f"{name(Path(file))}-{rally['id']}"
                     media.cut_vertical(file, rally["start"] - LEAD, rally["end"] + TAIL, out, center, zoom)
             except (RuntimeError, OSError) as error:
+                log.exception("Export failed")
                 return self.send(500, {"error": str(error)[:300]})
             return self.send(200, {"folder": str(CLIPS), "count": len(picked)})
         self.send(404, {"error": "not found"})
@@ -204,12 +258,14 @@ def main():
     checker.add_argument("--points", type=int, help="points played in the match: both teams' scores in every set, added up")
     args = parser.parse_args()
     if args.command == "check":
+        start_log()
         return check(args.source, args.points)
     try:
         server = Server(("127.0.0.1", PORT), Handler)  # this computer only, never the network
     except OSError:
         return print(f"CourtClip is already open at http://127.0.0.1:{PORT}")
     print(f"CourtClip is open at http://127.0.0.1:{PORT}  (Ctrl+C here to stop)")
+    start_log()
     webbrowser.open(f"http://127.0.0.1:{PORT}")
     try:
         server.serve_forever()

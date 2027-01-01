@@ -29,6 +29,10 @@ mode (this look: Mike, Jan 1).
 - One match at a time.
 - While a match is worked on, the page shows a progress bar for each step (Mike, Jan 1): downloading the video and the sound,
   listening for whistles, watching for the serves, and cutting the clips. A video file skips the downloads.
+- Each run, of the page or `check`, writes a log in `.logs` beside `run.bat` and prints its path in the window, to paste into a chat
+  when a clip comes out wrong (Mike, Jan 1): versions, each step's time, every whistle signal with what it was taken for and how
+  still the players were, the top 30 rallies, exports and errors. Never the sign-in's cookies. Git ignores the folder, because logs
+  name real matches and this repository is public.
 - The page answers only to the same computer: another website open in the browser can't drive it.
 - A playlist or channel link is refused: it would download everything in it.
 - **YouTube sign-in** (Mike asked for a sign-in, Jan 1), for when YouTube refuses a link with "confirm you're not a bot":

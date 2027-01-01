@@ -1,4 +1,5 @@
 import json
+import logging
 import tempfile
 import threading
 import time
@@ -13,7 +14,7 @@ from yt_dlp.utils import DownloadError
 
 from courtclip import app, media, signin
 from courtclip.rallies import Rally
-from courtclip.whistles import SR
+from courtclip.whistles import SR, Whistle
 
 from test_whistles import sound
 
@@ -61,6 +62,36 @@ class Progress(unittest.TestCase):
             ):
                 app.analyse("match.mp4", lambda step, share=None: steps.append(share))
         self.assertEqual(steps, [None, 0.5, 1, None, 1] + [None, None])
+
+
+class Log(unittest.TestCase):
+    def test_says_what_each_whistle_was_taken_for(self):
+        whistles = [Whistle(t, t + 0.5, 3700.0, -20.0) for t in (5, 12, 21.4, 25.4)]
+        with self.assertLogs("courtclip", "INFO") as logged:
+            app.log_match(whistles, None, app.find_rallies(whistles))
+        text = "\n".join(logged.output)
+        self.assertIn("0:05.0 serve\n0:12.0 end\n0:21.4 serve\n0:25.4 end", text)
+        self.assertIn("#1 0:05.5 to 0:12.0, 6 second rally", text)
+
+    def test_opens_without_a_log_when_it_cant_be_written(self):
+        with tempfile.NamedTemporaryFile() as taken, mock.patch.object(app, "LOGS", Path(taken.name)), mock.patch("builtins.print") as said:
+            app.start_log()
+        self.assertIn("No log", said.call_args.args[0])
+
+    def test_clock_rounds_up_to_the_minute(self):
+        self.assertEqual([app.clock(s) for s in (59.96, 61.25, 3725)], ["1:00.0", "1:01.2", "62:05.0"])
+
+    def test_file_is_written_where_it_says(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(app, "LOGS", Path(folder) / ".logs"), mock.patch("builtins.print") as said:
+            app.start_log()
+            handler = app.log.handlers[-1]
+            try:
+                app.log.info("hello é")
+            finally:  # Windows can't delete the folder while the file is open
+                app.log.removeHandler(handler)
+                app.log.setLevel(logging.NOTSET)
+                handler.close()
+            self.assertIn("hello é", Path(said.call_args.args[0].removeprefix("Log: ")).read_text(encoding="utf-8"))
 
 
 class Page(unittest.TestCase):
@@ -112,7 +143,8 @@ class Page(unittest.TestCase):
             self.assertEqual(self.ask("POST", "/signin", {}), 200)
             self.assertIn(signin.PAGE, start.call_args.args)
         with mock.patch.object(signin, "start", side_effect=RuntimeError("Couldn't find Chrome on this computer")):
-            self.assertEqual(self.ask("POST", "/signin", {}), 500)
+            with self.assertLogs("courtclip"):
+                self.assertEqual(self.ask("POST", "/signin", {}), 500)
 
     def test_crop_at_the_left_edge_stays_there(self):
         rally = {"id": "00010.mp4", "start": 10.0, "end": 20.0}
