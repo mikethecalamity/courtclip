@@ -10,7 +10,7 @@ SHORTEST_PAUSE = 4.0  # end whistle to the next serve whistle
 MISSED = -7.0  # what a whistle the camera didn't hear costs a reading of the match
 OTHER = -3.5  # what it costs to leave a whistle out: the next court's referee, or a second toot
 LOOK_BACK = 4  # how many whistles in a row may be left out
-STILL = 0.45  # the picture moves this much less than usual when everyone stands waiting for a serve
+STILL = 0.45  # under this share of its usual movement, the picture is still: everyone is waiting for a serve
 
 
 class Rally(NamedTuple):
@@ -20,12 +20,19 @@ class Rally(NamedTuple):
     why: str = ""
 
 
-def stillness(times, moved, start, end, window=1.5):
-    """The quietest `window` seconds of the picture between `start` and `end`, against the whole match: 0.1 is very still,
-    1 is as busy as usual. None when the picture wasn't read there."""
-    if len(times) < 10 or end - start < window:
+def usual_movement(movement):
+    """What the picture's movement is measured against: its middle value over the match. None without a picture, or with one
+    that never moves (a frozen camera says nothing about the players)."""
+    if movement is None or len(movement[0]) < 10:
         return None
-    usual = median(moved) or 1e-9
+    return median(movement[1]) or None
+
+
+def stillness(times, moved, usual, start, end, window=1.5):
+    """The quietest `window` seconds of the picture between `start` and `end`, against `usual`: 0.1 is very still, 1 is as
+    busy as usual. None when the picture wasn't read there."""
+    if not usual or end - start < window:
+        return None
     quietest, at = None, start
     while at + window <= end + 1e-9:
         a, b = bisect_left(times, at), bisect_left(times, at + window)
@@ -44,9 +51,11 @@ def signals(whistles, movement=None):
             found[-1][1] = max(found[-1][1], whistle.end)
         else:
             found.append([whistle.start, whistle.end, None])
-    if movement is not None:
+    usual = usual_movement(movement)
+    if usual:
         for signal in found:
-            signal[2] = stillness(*movement, signal[1] - 2, signal[1] + 4)
+            # Players settle a little before the serve whistle and serve a few seconds after it
+            signal[2] = stillness(*movement, usual, signal[1] - 2, signal[1] + 4)
     return found
 
 
@@ -66,6 +75,7 @@ def _leans_serve(still):
     """Players freeze for a serve and not after a point: how far a signal's stillness tips it towards "serve"."""
     if still is None:
         return 0.0
+    # Set on one real match: its whistles fell into two heaps, under 0.45 and over 0.7
     return 4.0 if still < 0.35 else 2.0 if still < 0.55 else -1.0 if still < 0.75 else -2.0
 
 
@@ -126,12 +136,13 @@ def find_rallies(whistles, movement=None):
     found = signals(whistles, movement)
     names = label(found)
     kept = [i for i, name in enumerate(names) if name != "other"]
+    usual = usual_movement(movement)
     rallies = []
     for a, b in zip(kept, kept[1:]):
         if names[a] == "serve" and names[b] == "end":
             start, end = found[a][1], found[b][0]
             # Past the wait for the serve, nobody stands still in a rally
-            inside = stillness(*movement, start + 5, end - 1) if movement is not None else None
+            inside = stillness(*movement, usual, start + 5, end - 1) if usual else None
             rallies.append(Rally(start, end, inside is not None and inside < STILL))
     return rallies
 

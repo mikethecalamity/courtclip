@@ -61,14 +61,16 @@ def sound(file, seconds=60):
 
 
 def movement(file, each=0.2):
-    """How much of the picture changes, five times a second: (times, share of the court's part of the picture that moved).
+    """How much of the picture changes, five times a second: (times, share of the court's part of the picture that moved),
+    or None for a file with no picture.
 
     The picture is shrunk to 160 by 90 and read in grey: enough to see twelve players stop and start.
     """
     width, height = 160, 90
     times, moved, before = [], [], None
     grey = f"fps={1 / each:g},scale={width}:{height},format=gray"
-    with subprocess.Popen([FFMPEG, "-v", "error", "-i", str(file), "-an", "-vf", grey, "-f", "rawvideo", "-"], stdout=subprocess.PIPE) as ffmpeg:
+    command = [FFMPEG, "-v", "fatal", "-i", str(file), "-an", "-vf", grey, "-f", "rawvideo", "-"]
+    with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as ffmpeg:
         while True:
             raw = ffmpeg.stdout.read(width * height)
             if len(raw) < width * height:
@@ -79,7 +81,9 @@ def movement(file, each=0.2):
                 times.append(len(times) * each + each)
                 moved.append(float((np.abs(frame - before) > 22).mean()))
             before = frame
-    return times, moved
+    if ffmpeg.returncode and times:
+        raise RuntimeError("Couldn't read the picture of that video")
+    return (times, moved) if times else None  # no picture at all: whistles alone will have to do
 
 
 def cut(file, start, end, out):

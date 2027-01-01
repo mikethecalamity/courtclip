@@ -47,8 +47,8 @@ Two real matches from the same gym, one on each court, with the numbers taken fr
 | 40 minutes, sound only   | 93            | 95 while it was on, 3 after it     |
 | 74 minutes, with picture | 217           | 204                                |
 
-- On 75 seconds of the second match looked at frame by frame, 9 of 10 whistles were named right. The tenth was an end whistle
-  left out as "other", which made that rally 5 seconds too long.
+- On 75 seconds of the second match looked at frame by frame, 8 of 10 whistles were named right. One end whistle was left out as
+  "other" and the whistle after it taken for the end, which made that rally 5 seconds too long.
 - Where the picture gave a clear answer (very still, or clearly not), the names agreed with it 84% of the time.
 - Without the picture the count still came out close, but which gaps were called rallies was often wrong: pauses and rallies are
   about as long as each other.
@@ -58,7 +58,8 @@ Two real matches from the same gym, one on each court, with the numbers taken fr
 ## Not known yet
 
 - **Whether each of the top clips is a real rally.** Counts and one short stretch were checked, not the clips.
-- How it does at the other gym, and on the match with the three-hit rally.
+- How it does at the other gym, and on the match with the three-hit rally. Three minutes of that match's sound were checked: the
+  ref's whistles are there, long and loud, about 30 of them.
 - Whether "maybe two points" catches what it should: it hasn't been measured.
 - The measurements were made in a browser, on the same numbers the app works out from a downloaded file. The app's own reading of
   a real match hasn't been compared with them.

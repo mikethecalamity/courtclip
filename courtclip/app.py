@@ -124,7 +124,8 @@ class Handler(BaseHTTPRequestHandler):
                 if job["status"] == "working":
                     return self.send(409, {"error": "Already working on a match"})
                 job.update(status="working", step="Starting", rallies=[], error="", title="", points=None, found=0)
-            threading.Thread(target=run, args=(link, points if isinstance(points, int) and 0 < points < 1000 else None), daemon=True).start()
+            points = points if isinstance(points, int) and 0 < points < 1000 else None
+            threading.Thread(target=run, args=(link, points), daemon=True).start()
             return self.send(200, {})
         if self.path == "/export":
             with lock:

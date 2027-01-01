@@ -71,10 +71,15 @@ class FindRallies(unittest.TestCase):
     def test_stillness(self):
         times = [i * 0.2 for i in range(1, 500)]
         moved = [0.03 if 40 <= t <= 43 else 0.3 for t in times]
-        self.assertAlmostEqual(stillness(times, moved, 38, 46), 0.1, delta=0.03)
-        self.assertAlmostEqual(stillness(times, moved, 50, 56), 1.0, delta=0.03)
-        self.assertIsNone(stillness(times, moved, 200, 206))  # past the end of the picture
-        self.assertIsNone(stillness([], [], 1, 5))
+        self.assertAlmostEqual(stillness(times, moved, 0.3, 38, 46), 0.1, delta=0.03)
+        self.assertAlmostEqual(stillness(times, moved, 0.3, 50, 56), 1.0, delta=0.03)
+        self.assertIsNone(stillness(times, moved, 0.3, 200, 206))  # past the end of the picture
+        self.assertIsNone(stillness(times, moved, None, 38, 46))
+
+    def test_a_frozen_picture_is_no_picture(self):
+        whistles = match(LENGTHS)
+        frozen = ([i * 0.2 for i in range(1, 1500)], [0.0] * 1499)
+        self.assertEqual(find_rallies(whistles, frozen), find_rallies(whistles))
 
     def test_too_little_to_go_on(self):
         self.assertEqual(find_rallies([]), [])
