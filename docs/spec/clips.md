@@ -16,3 +16,11 @@ Code: `courtclip/media.py` (downloading, reading the sound, cutting), `courtclip
 - **Scheduled Instagram posts** are wanted (Mike, Jan 1), not built. Until then, Meta Business Suite schedules posts for free.
 - The full match stays on Mike's computer. Clips go to the website once it exists (`docs/spec/review.md`). Neither ever goes in the
   repository (`SPEC.md`, "Decisions to keep").
+
+## Wanted, not built
+
+- **A frame to place by hand** (Mike, Jan 1): a rectangle in the shape of a phone screen, dragged and resized on the clip itself. It can be
+  bigger than the picture; the part outside comes out as black borders.
+- **Cut by the ball** (Mike, Jan 1): keep only the part of a rally where the ball is inside the frame, so a slow start or end is cut off by
+  itself. Nothing finds the ball yet. Still to settle: a ball that leaves the frame for a moment mid-rally, such as a high pass, shouldn't
+  cut the clip there.
