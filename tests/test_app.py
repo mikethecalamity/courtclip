@@ -14,10 +14,11 @@ class Analyse(unittest.TestCase):
         tones = [(t, 0.5, 3700) for t in (5, 12, 21.4, 25.4, 34.8, 52.8, 62.2, 69.2, 78.6, 83.6, 93, 102, 111.4, 115.4, 124.8, 135.8)]
         samples = sound(150, tones)
         pieces = [samples[i : i + SR * 7 + 13] for i in range(0, len(samples), SR * 7 + 13)]
-        with mock.patch.object(media, "sound", return_value=iter([samples])):
-            whole = app.analyse("match.mp4")
-        with mock.patch.object(media, "sound", return_value=iter(pieces)):
-            in_pieces = app.analyse("match.mp4")
+        with mock.patch.object(media, "movement", return_value=None):
+            with mock.patch.object(media, "sound", return_value=iter([samples])):
+                whole = app.analyse("match.mp4")
+            with mock.patch.object(media, "sound", return_value=iter(pieces)):
+                in_pieces = app.analyse("match.mp4")
         self.assertEqual(len(whole), 8)
         self.assertEqual(whole, in_pieces)
 

@@ -29,7 +29,7 @@ job = {"status": "idle", "step": "", "title": "", "rallies": [], "error": "", "p
 lock = threading.Lock()
 
 
-def analyse(file):
+def analyse(file, say=lambda step: None):
     """Every rally in a match, in order."""
     parts, kept = [], np.zeros(0, dtype=np.float32)
     for piece in media.sound(file):
@@ -39,7 +39,8 @@ def analyse(file):
         kept = samples[len(parts[-1].freq) * HOP :]
     if not parts:
         return []
-    return find_rallies(find_whistles(*(np.concatenate(column) for column in zip(*parts))))
+    say("Watching for the serves")
+    return find_rallies(find_whistles(*(np.concatenate(column) for column in zip(*parts))), media.movement(file))
 
 
 def fetch(source, say=lambda step: None):
@@ -58,7 +59,7 @@ def run(link, points):
     try:
         file, title = fetch(link, say)
         say("Listening for whistles")
-        rallies = analyse(file)
+        rallies = analyse(file, say)
         top = rank(rallies)[:SHOWN]
         folder = WORK / file.stem
         folder.mkdir(parents=True, exist_ok=True)
@@ -153,7 +154,7 @@ class Server(ThreadingHTTPServer):
 def check(source, points):
     try:
         file, _ = fetch(source, print)
-        rallies = analyse(file)
+        rallies = analyse(file, print)
     except (RuntimeError, ValueError) as error:
         return print(error)
     print(f"Rallies found: {len(rallies)}" + (f"   Points played: {points}   Difference: {len(rallies) - points:+d}" if points else ""))

@@ -2,8 +2,8 @@
 
 Automatic highlight and blooper clips from full match video.
 
-Paste a YouTube link to a full volleyball match. CourtClip listens for the ref's whistles, cuts the match into rallies, and shows
-the longest ones for you to pick. Picked rallies are saved as vertical clips, ready to post.
+Paste a YouTube link to a full volleyball match. CourtClip listens for the ref's whistles, watches for the players
+standing still before each serve, cuts the match into rallies, and shows the longest ones for you to pick. Picked rallies are saved as vertical clips, ready to post.
 
 ## On Windows
 
@@ -21,4 +21,4 @@ Every point is one rally, so the points played say how many rallies there should
 
 ## Where things stand
 
-Early. The rally count has been checked against the score of one match; whether each clip is a real rally hasn't. See `SPEC.md`.
+Early. The rally count has been checked against the scores of two matches; whether each clip is a real rally hasn't. See `SPEC.md`.

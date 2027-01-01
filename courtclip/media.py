@@ -60,6 +60,28 @@ def sound(file, seconds=60):
         raise RuntimeError("Couldn't read the sound of that video")
 
 
+def movement(file, each=0.2):
+    """How much of the picture changes, five times a second: (times, share of the court's part of the picture that moved).
+
+    The picture is shrunk to 160 by 90 and read in grey: enough to see twelve players stop and start.
+    """
+    width, height = 160, 90
+    times, moved, before = [], [], None
+    grey = f"fps={1 / each:g},scale={width}:{height},format=gray"
+    with subprocess.Popen([FFMPEG, "-v", "error", "-i", str(file), "-an", "-vf", grey, "-f", "rawvideo", "-"], stdout=subprocess.PIPE) as ffmpeg:
+        while True:
+            raw = ffmpeg.stdout.read(width * height)
+            if len(raw) < width * height:
+                break
+            # The middle and bottom of the picture: the court, not the wall or the next court's far end
+            frame = np.frombuffer(raw, dtype=np.uint8).reshape(height, width)[28:86, 12:148].astype(np.int16)
+            if before is not None:
+                times.append(len(times) * each + each)
+                moved.append(float((np.abs(frame - before) > 22).mean()))
+            before = frame
+    return times, moved
+
+
 def cut(file, start, end, out):
     """A quick copy of one stretch, for looking at. It may start a moment early, at the frame before `start` that can stand alone."""
     start = max(0, start)

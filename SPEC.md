@@ -23,15 +23,15 @@ Each rule is written once; other files point to it.
 ## Status
 
 Built: the page on Mike's computer (paste a YouTube link, get the longest rallies, pick, export vertical clips), and a command that
-checks a match's rally count against its score. Rallies come from whistles alone. Not built: blooper flags, the website, uploading,
+checks a match's rally count against its score. Rallies come from whistles, and from the players standing still before each serve. Not built: blooper flags, the website, uploading,
 Instagram posts, following the ball when cropping.
 
-**Not proven yet:** that the rallies found are real rallies. Only the count has been checked, on one match
-(`docs/spec/detection.md`, "What was measured").
+**Not proven yet:** that the top clips are real rallies. The count has been checked on two matches and the whistles' names on one
+short stretch (`docs/spec/detection.md`, "What was measured").
 
 ## Decisions to keep
 
-- **Whistles and motion find the plays. Voices never do** (Mike, Jan 1). An earlier tool followed one mic'd player's reactions: it
+- **Whistles and movement find the plays. Voices never do** (Mike, Jan 1). An earlier tool followed one mic'd player's reactions: it
   picked wrong moments and favored that player's team. Details in `docs/spec/detection.md`.
 - **For the whole league, not one player** (Mike, Jan 1). Both teams count the same.
 - **Five good clips from a match is a win, and time doesn't matter** (Mike, Jan 1). Processing may take as long as the match itself.

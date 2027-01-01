@@ -10,8 +10,8 @@ Open work, in order. Delete an item when it's done; what was built goes in its t
 
 ## Build order
 
-1. Tell a rally from a pause by more than whistles: movement in the picture, read properly from the video file on Mike's computer.
-2. Tell this court's ref from the next court's.
+1. Run the app itself on the two measured matches and compare with `docs/spec/detection.md`, "What was measured".
+2. Pick the right end whistle when two follow a serve: today the later one often wins, and the rally comes out too long.
 3. Blooper flags (`docs/spec/detection.md`, "Bloopers").
 4. Crop that follows the play, instead of numbers typed in.
 5. The website, and uploading to it by itself (`docs/spec/review.md`).

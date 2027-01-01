@@ -1,27 +1,52 @@
-"""From whistles to rallies (docs/spec/detection.md). Numbers in, numbers out: no files, no downloading."""
+"""From whistles, and how much the picture moves, to rallies (docs/spec/detection.md). Numbers in, numbers out: no files."""
 import math
+from bisect import bisect_left
+from statistics import median
 from typing import NamedTuple
 
 DOUBLE = 2.0  # two whistles this close are one signal
 SHORTEST_RALLY, LONGEST_RALLY = 2.0, 60.0  # seconds, serve whistle to end whistle
 SHORTEST_PAUSE = 4.0  # end whistle to the next serve whistle
 MISSED = -7.0  # what a whistle the camera didn't hear costs a reading of the match
+OTHER = -3.5  # what it costs to leave a whistle out: the next court's referee, or a second toot
+LOOK_BACK = 4  # how many whistles in a row may be left out
+STILL = 0.45  # the picture moves this much less than usual when everyone stands waiting for a serve
 
 
 class Rally(NamedTuple):
     start: float  # the serve whistle
     end: float  # the whistle that ended the point
+    doubt: bool = False  # everyone stood still partway through: likely two points, or a pause
     why: str = ""
 
 
-def signals(whistles):
-    """(start, end) of each whistle signal, with a double whistle counted once."""
+def stillness(times, moved, start, end, window=1.5):
+    """The quietest `window` seconds of the picture between `start` and `end`, against the whole match: 0.1 is very still,
+    1 is as busy as usual. None when the picture wasn't read there."""
+    if len(times) < 10 or end - start < window:
+        return None
+    usual = median(moved) or 1e-9
+    quietest, at = None, start
+    while at + window <= end + 1e-9:
+        a, b = bisect_left(times, at), bisect_left(times, at + window)
+        if b - a >= 3:
+            value = sum(moved[a:b]) / (b - a)
+            quietest = value if quietest is None else min(quietest, value)
+        at += 0.25
+    return None if quietest is None else quietest / usual
+
+
+def signals(whistles, movement=None):
+    """[start, end, how still the picture gets around it] for each whistle signal, a double whistle counted once."""
     found = []
     for whistle in sorted(whistles):
         if found and whistle.start - found[-1][1] < DOUBLE:
             found[-1][1] = max(found[-1][1], whistle.end)
         else:
-            found.append([whistle.start, whistle.end])
+            found.append([whistle.start, whistle.end, None])
+    if movement is not None:
+        for signal in found:
+            signal[2] = stillness(*movement, signal[1] - 2, signal[1] + 4)
     return found
 
 
@@ -30,16 +55,23 @@ def _bell(x, middle, spread):
 
 
 def usual_pause(gaps):
-    """The pause a referee leaves between points is steady and a rally's length isn't, so the most common gap is the pause."""
+    """The pause a referee leaves between points is steadier than a rally's length, so the most common gap is the pause."""
     gaps = [g for g in gaps if SHORTEST_PAUSE <= g <= 30]
     if len(gaps) < 8:
         return 10.0
     return max(gaps, key=lambda g: sum(1 for other in gaps if abs(other - g) <= 1.5))
 
 
+def _leans_serve(still):
+    """Players freeze for a serve and not after a point: how far a signal's stillness tips it towards "serve"."""
+    if still is None:
+        return 0.0
+    return 4.0 if still < 0.35 else 2.0 if still < 0.55 else -1.0 if still < 0.75 else -2.0
+
+
 def label(found):
-    """Names each signal "serve" or "end": the likeliest reading of the whole match (a Viterbi path)."""
-    if len(found) < 2:
+    """Names each signal "serve", "end" or "other": the likeliest reading of the whole match (a Viterbi path)."""
+    if not found:
         return []
     pause = usual_pause([b[0] - a[1] for a, b in zip(found, found[1:])])
 
@@ -49,7 +81,7 @@ def label(found):
     def wait(gap):
         if gap < SHORTEST_PAUSE:
             return -math.inf
-        # Mostly the steady pause; now and then a timeout or a chased ball
+        # Mostly the usual pause; now and then a timeout or a chased ball
         return math.log(0.85 * math.exp(_bell(gap, pause, 0.18)) + 0.15 * math.exp(_bell(gap, 25.0, 0.8)))
 
     def step(before, after, gap):
@@ -61,30 +93,50 @@ def label(found):
             return MISSED + wait(max(gap - 8.0, SHORTEST_PAUSE))
         return MISSED + rally(min(max(gap - pause, SHORTEST_RALLY), LONGEST_RALLY))  # the serve whistle wasn't heard
 
-    # A match starts on a serve and stops on an end whistle: anything else means a whistle wasn't heard
-    best = [{"serve": (0.0, None), "end": (MISSED, None)}]
-    for i in range(1, len(found)):
-        gap = found[i][0] - found[i - 1][1]
-        best.append({name: max((best[i - 1][prev][0] + step(prev, name, gap), prev) for prev in ("serve", "end")) for name in ("serve", "end")})
-    name = max(best[-1], key=lambda k: best[-1][k][0] + (MISSED if k == "serve" else 0))
-    names = [name]
-    for i in range(len(found) - 1, 0, -1):
-        name = best[i][name][1]
-        names.append(name)
-    return list(reversed(names))
+    # best[i][name] = (score of the best reading that names signal i `name`, the (signal, name) before it)
+    best = []
+    for i, (start, _, still) in enumerate(found):
+        best.append({})
+        for name in ("serve", "end"):
+            # A match starts on a serve and stops on an end whistle: anything else means a whistle wasn't heard
+            ways = [((0.0 if name == "serve" else MISSED) + OTHER * i, None)]
+            for j in range(max(0, i - LOOK_BACK), i):
+                for before in ("serve", "end"):
+                    ways.append((best[j][before][0] + step(before, name, start - found[j][1]) + OTHER * (i - j - 1), (j, before)))
+            score, came_from = max(ways, key=lambda way: way[0])
+            best[i][name] = (score + _leans_serve(still) / 2 * (1 if name == "serve" else -1), came_from)
+    last = len(found) - 1
+    at = max(
+        ((i, name) for i in range(len(found)) for name in ("serve", "end")),
+        key=lambda k: best[k[0]][k[1]][0] + OTHER * (last - k[0]) + (MISSED if k[1] == "serve" else 0),
+    )
+    names = ["other"] * len(found)
+    while at:
+        names[at[0]] = at[1]
+        at = best[at[0]][at[1]][1]
+    return names
 
 
-def find_rallies(whistles):
-    """Every rally in a match, in order: each serve whistle that is followed by an end whistle."""
-    found = signals(whistles)
+def find_rallies(whistles, movement=None):
+    """Every rally in a match, in order: each serve whistle that is followed by an end whistle.
+
+    `movement` is (times, how much of the picture moved at each). With it, whistles are told apart by what the players do
+    around them; without it, by their spacing alone.
+    """
+    found = signals(whistles, movement)
     names = label(found)
-    return [
-        Rally(found[i][1], found[i + 1][0])
-        for i in range(len(found) - 1)
-        if names[i] == "serve" and names[i + 1] == "end"
-    ]
+    kept = [i for i, name in enumerate(names) if name != "other"]
+    rallies = []
+    for a, b in zip(kept, kept[1:]):
+        if names[a] == "serve" and names[b] == "end":
+            start, end = found[a][1], found[b][0]
+            # Past the wait for the serve, nobody stands still in a rally
+            inside = stillness(*movement, start + 5, end - 1) if movement is not None else None
+            rallies.append(Rally(start, end, inside is not None and inside < STILL))
+    return rallies
 
 
 def rank(rallies):
-    """Longest first: a long rally is the one worth watching."""
-    return [r._replace(why=f"{r.end - r.start:.0f} second rally") for r in sorted(rallies, key=lambda r: r.start - r.end)]
+    """Longest first: a long rally is the one worth watching. Doubtful ones go last."""
+    ordered = sorted(rallies, key=lambda r: (r.doubt, r.start - r.end))
+    return [r._replace(why=f"{r.end - r.start:.0f} second rally" + (", maybe two points" if r.doubt else "")) for r in ordered]

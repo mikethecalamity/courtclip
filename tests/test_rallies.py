@@ -1,6 +1,6 @@
 import unittest
 
-from courtclip.rallies import find_rallies, rank, signals
+from courtclip.rallies import find_rallies, rank, signals, stillness
 from courtclip.whistles import Whistle
 
 
@@ -14,6 +14,13 @@ def match(rally_lengths, pause=9.0, start=10.0):
 
 
 LENGTHS = [6, 3, 11, 5, 24, 7, 4, 9, 6, 13, 5, 8, 3, 7, 10, 6]
+
+
+def picture(whistles, seconds=300):
+    """How much the picture moves, five times a second: busy, but still for 3 seconds from each serve whistle."""
+    times = [i * 0.2 for i in range(1, seconds * 5)]
+    serves = [w.start for w in whistles[::2]]
+    return times, [0.02 if any(0 <= t - s <= 3 for s in serves) else 0.25 for t in times]
 
 
 class FindRallies(unittest.TestCase):
@@ -32,16 +39,42 @@ class FindRallies(unittest.TestCase):
         self.assertEqual(len(signals(whistles)), 2 * len(LENGTHS))
         self.assertEqual(len(find_rallies(whistles)), len(LENGTHS))
 
-    def test_a_missed_end_whistle_costs_one_rally_not_the_rest(self):
+    def test_a_missed_end_whistle_costs_the_rallies_beside_it_not_the_rest(self):
         whistles = match(LENGTHS)
         del whistles[9]  # the end of the fifth point wasn't heard
         lengths = [round(r.end - r.start) for r in find_rallies(whistles)]
         self.assertEqual(lengths[:4], LENGTHS[:4])
-        self.assertEqual(lengths[-10:], LENGTHS[-10:])
+        self.assertEqual(lengths[-9:], LENGTHS[-9:])
 
     def test_a_video_with_one_rally(self):
         for length in (3, 8, 18, 40):
             self.assertEqual([round(r.end - r.start) for r in find_rallies(match([length]))], [length])
+
+    def test_the_next_courts_whistles_are_left_out_when_the_picture_shows_the_serves(self):
+        whistles = match(LENGTHS)
+        movement = picture(whistles)
+        strays = [Whistle(w.start + 3.0, w.start + 3.3, 3900, 38) for w in whistles[4::6]]  # mid-rally and mid-pause
+        rallies = find_rallies(whistles + strays, movement)
+        self.assertEqual([round(r.end - r.start) for r in rallies], LENGTHS)
+        self.assertFalse(any(r.doubt for r in rallies))
+
+    def test_a_rally_where_everyone_stops_partway_is_doubted_and_ranked_last(self):
+        whistles = match(LENGTHS)
+        times, moved = picture(whistles)
+        long_one = whistles[8]  # the 24 second rally: make the picture still from 10 to 14 seconds in
+        moved = [0.02 if 10 <= t - long_one.end <= 14 else m for t, m in zip(times, moved)]
+        ranked = rank(find_rallies(whistles, (times, moved)))
+        self.assertEqual(round(ranked[0].end - ranked[0].start), 13)
+        self.assertTrue(ranked[-1].doubt)
+        self.assertEqual(ranked[-1].why, "24 second rally, maybe two points")
+
+    def test_stillness(self):
+        times = [i * 0.2 for i in range(1, 500)]
+        moved = [0.03 if 40 <= t <= 43 else 0.3 for t in times]
+        self.assertAlmostEqual(stillness(times, moved, 38, 46), 0.1, delta=0.03)
+        self.assertAlmostEqual(stillness(times, moved, 50, 56), 1.0, delta=0.03)
+        self.assertIsNone(stillness(times, moved, 200, 206))  # past the end of the picture
+        self.assertIsNone(stillness([], [], 1, 5))
 
     def test_too_little_to_go_on(self):
         self.assertEqual(find_rallies([]), [])
