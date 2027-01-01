@@ -72,7 +72,10 @@ Two real matches from the same gym, one on each court, with the numbers taken fr
 ## Wanted, not built
 
 - **Read the ref's hand signals** (Mike, Jan 1): two thumbs up is a replay, another signal ends a real point. A signal right after a
-  whistle would also show that the whistle was this court's. Only works if the camera sees the ref clearly: not checked.
+  whistle would also show that the whistle was this court's. Mike can see them in his own 1080p video, but not every video will
+  show them, so nothing may depend on it.
+- **A box around the ref, before the match is processed** (Mike, Jan 1): the page shows a picture from the video, and the person says
+  whether the ref is in it and draws a box around them. Optional: without a box, rallies are found the way they are now.
 
 ## Bloopers
 
