@@ -48,5 +48,5 @@ Fixed, just behind the back line on one side. The near side is clear. The far si
 
 ## Working on it
 
-- Python, on Mike's computer (Windows). `run.bat` installs what's in `requirements.txt` and opens the page. Checks: `python -m unittest discover -s tests` and `python tools/check_docs.py`.
+- Python, on Mike's computer (Windows). `run.bat` installs what's in `requirements.txt` into the project's own `.venv` folder, never into the computer's Python: that broke another of Mike's tools (Mike, Jan 1). Then it opens the page. Checks: `python -m unittest discover -s tests` and `python tools/check_docs.py`.
 - `tools/check_docs.py` fails when a doc names a file that doesn't exist. Run it after moving or renaming anything.

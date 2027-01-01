@@ -32,7 +32,7 @@ YouTube can limit accounts used for downloading, so a spare account is safest. A
 
 Every point is one rally, so the points played say how many rallies there should be:
 
-    python -m courtclip check https://youtu.be/VIDEO --points 93
+    .venv\Scripts\python -m courtclip check https://youtu.be/VIDEO --points 93
 
 ## Where things stand
 
