@@ -2,3 +2,5 @@ numpy>=2,<3
 imageio-ffmpeg==0.6.0
 # Not pinned: YouTube changes often and only a new yt-dlp keeps up. Deno runs the puzzles YouTube sets before a download
 yt-dlp[default,deno]
+# Talks to Chrome for the YouTube sign-in
+websockets>=15

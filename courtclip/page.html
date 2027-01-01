@@ -16,16 +16,18 @@
   h2 { font-size: 28px; line-height: 32px; font-weight: 500; margin: 0 0 8px; overflow-wrap: anywhere; }
   label, dt, .when, #how, #risk { font-size: 14px; line-height: 20px; color: var(--dim); }
   form { display: grid; grid-template-columns: 1fr 200px auto; gap: 16px; align-items: end; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
-  #how, #risk, form .tick { grid-column: 1 / -1; }
+  #how, #risk, form > .tick { grid-column: 1 / -1; }
   #how { margin: 0; }
   form label { display: block; margin-bottom: 4px; }
-  form .tick { display: flex; gap: 8px; align-items: center; color: var(--text); cursor: pointer; }
+  form > .tick { justify-content: space-between; flex-wrap: wrap; }
+  form .tick { display: flex; gap: 8px; margin: 0; align-items: center; color: var(--text); cursor: pointer; }
   .tick input { width: 20px; height: 20px; }
-  #risk { margin: -12px 0 0; padding-left: 28px; }
+  #risk { margin: -12px 0 0; }
   input[type=text], input[type=number] { font: inherit; width: 100%; height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--field); background: var(--bg); color: var(--text); }
   input[type=range], input[type=checkbox] { accent-color: var(--accent); margin: 0; }
   button { font: inherit; font-weight: 500; height: 44px; padding: 0 20px; border-radius: 8px; border: 0; background: var(--accent); color: var(--on-accent); cursor: pointer; transition: opacity 150ms; }
   button:hover { opacity: .88; }
+  .quiet { height: 36px; padding: 0 16px; background: var(--raised); color: var(--text); border: 1px solid var(--field); }
   button:disabled { background: var(--raised); color: var(--dim); opacity: 1; cursor: default; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   #result { display: flex; justify-content: space-between; align-items: center; gap: 24px; margin: 32px 0 24px; }
@@ -71,7 +73,10 @@
     <div><label for="points">Points played (optional)</label><input id="points" type="number" min="1" max="999"></div>
     <button id="go">Find rallies</button>
     <p id="how">For a file, right-click it in File Explorer, choose Copy as path, and paste it here</p>
-    <label class="tick"><input id="signin" type="checkbox" aria-describedby="risk"> Use my YouTube sign-in from Firefox</label>
+    <div class="tick">
+      <label class="tick"><input id="signin" type="checkbox" aria-describedby="risk"> Use my YouTube sign-in</label>
+      <button id="window" type="button" class="quiet">Sign in to YouTube</button>
+    </div>
     <p id="risk">Only if YouTube refuses a link. YouTube can limit accounts used for downloading, so a spare account is safest</p>
   </form>
   <section id="result">
@@ -173,6 +178,12 @@ $("form").addEventListener("submit", async (event) => {
   const answer = await post("/start", { link: $("link").value.trim(), points: points || null, signin: $("signin").checked });
   if (answer.ok) shown = "";
   else { $("go").disabled = false; $("status").className = "error"; $("status").textContent = answer.error; }
+});
+$("window").addEventListener("click", async () => {
+  const answer = await post("/signin", {});
+  if (answer.ok) $("signin").checked = true;
+  $("status").className = answer.ok ? "" : "error";
+  $("status").textContent = answer.ok ? "Sign in with the Chrome window that opened, close it, then click Find rallies." : answer.error;
 });
 $("export").addEventListener("click", async () => {
   const ids = picks();

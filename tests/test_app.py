@@ -8,9 +8,10 @@ from pathlib import Path
 from unittest import mock
 
 import numpy as np
+from yt_dlp.cookies import YoutubeDLCookieJar
 from yt_dlp.utils import DownloadError
 
-from courtclip import app, media
+from courtclip import app, media, signin
 from courtclip.rallies import Rally
 from courtclip.whistles import SR
 
@@ -79,6 +80,13 @@ class Page(unittest.TestCase):
         for link in ("", "C:/nowhere/match.mp4", tempfile.gettempdir(), "x" * 5000, "a\0b"):
             self.assertEqual(self.ask("POST", "/start", {"link": link}), 400, link[:40])
 
+    def test_sign_in_button(self):
+        with mock.patch.object(signin, "start") as start:
+            self.assertEqual(self.ask("POST", "/signin", {}), 200)
+            self.assertIn(signin.PAGE, start.call_args.args)
+        with mock.patch.object(signin, "start", side_effect=RuntimeError("Couldn't find Chrome on this computer")):
+            self.assertEqual(self.ask("POST", "/signin", {}), 500)
+
     def test_crop_at_the_left_edge_stays_there(self):
         rally = {"id": "00010.mp4", "start": 10.0, "end": 20.0}
         with (
@@ -91,24 +99,48 @@ class Page(unittest.TestCase):
         self.assertEqual(cut.call_args.args[-2:], (0, 1.2))
 
 
+def cookie(name, domain=".youtube.com", expires=1999999999.5):
+    return {"name": name, "value": "made-up", "domain": domain, "path": "/", "secure": True, "expires": expires}
+
+
 class SignIn(unittest.TestCase):
-    def download(self, signin, error):
+    def download(self, cookies, error):
         with tempfile.TemporaryDirectory() as folder, mock.patch("yt_dlp.YoutubeDL") as ydl:
             ydl.return_value.__enter__.return_value.extract_info.side_effect = DownloadError(error)
             with self.assertRaises((RuntimeError, DownloadError)) as raised:
-                media.download("https://youtu.be/abcdefghijk", Path(folder), signin)
+                media.download("https://youtu.be/abcdefghijk", Path(folder), cookies)
         return ydl.call_args.args[0], str(raised.exception)
-
-    def test_firefox_is_used_only_when_ticked(self):
-        self.assertNotIn("cookiesfrombrowser", self.download(False, "x")[0])
-        self.assertEqual(self.download(True, "x")[0]["cookiesfrombrowser"], ("firefox",))
 
     def test_says_what_to_do_when_youtube_refuses(self):
         refused = "Sign in to confirm you’re not a bot"
-        self.assertIn("Tick the Firefox box", self.download(False, refused)[1])
-        self.assertIn("still refused", self.download(True, refused)[1])
-        self.assertIn("Install it", self.download(True, "could not find firefox cookies database in 'x'")[1])
-        self.assertIn("Private video", self.download(False, "Private video")[1])
+        self.assertIn("wants a sign-in", self.download(None, refused)[1])
+        self.assertIn("still refused", self.download("x", refused)[1])
+        self.assertIn("Private video", self.download(None, "Private video")[1])
+
+    def test_used_only_when_ticked(self):
+        link = "https://youtu.be/abcdefghijk"
+        with mock.patch.object(media, "download") as download, mock.patch.object(signin, "cookies", return_value="x"):
+            app.fetch(link)
+            app.fetch(link, signed_in=True)
+        self.assertEqual([call.args[2] for call in download.call_args_list], [None, "x"])
+
+    def test_only_youtubes_cookies_reach_the_downloader(self):
+        found = [cookie("LOGIN_INFO"), cookie("YSC", expires=-1), cookie("SID", ".google.com"), cookie("X", ".notyoutube.com")]
+        options = self.download(signin.as_text(found), "x")[0]
+        jar = YoutubeDLCookieJar(options["cookiefile"])
+        jar.load()
+        self.assertEqual({(c.name, c.domain, c.value) for c in jar}, {(n, ".youtube.com", "made-up") for n in ("LOGIN_INFO", "YSC")})
+
+    def test_window_still_open(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(signin, "PROFILE", Path(folder)):
+            with mock.patch.object(signin, "start", return_value=mock.Mock(**{"poll.return_value": 0})):
+                with self.assertRaisesRegex(RuntimeError, "Close the Chrome window"):
+                    signin.cookies()
+        self.assertFalse(signin.using.locked())
+
+    def test_signed_out(self):
+        with self.assertRaisesRegex(RuntimeError, "not signed in"):
+            signin.as_text([cookie("YSC"), cookie("LOGIN_INFO", ".google.com")])
 
 
 class Links(unittest.TestCase):

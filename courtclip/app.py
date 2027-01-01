@@ -16,7 +16,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import media
+from . import media, signin
 from .rallies import find_rallies, rank
 from .whistles import HOP, find_whistles, frames
 
@@ -45,12 +45,12 @@ def analyse(file, say=lambda step: None):
     return find_rallies(find_whistles(*(np.concatenate(column) for column in zip(*parts))), media.movement(file))
 
 
-def fetch(source, say=lambda step: None, signin=False):
+def fetch(source, say=lambda step: None, signed_in=False):
     """A link or a file on this computer → (file, title)."""
     if Path(source).is_file():
         return Path(source).resolve(), Path(source).stem
     say("Downloading the match")
-    return media.download(source, WORK, signin)
+    return media.download(source, WORK, signin.cookies() if signed_in else None)
 
 
 def name(file):
@@ -60,13 +60,13 @@ def name(file):
     return plain if file.parent == WORK else f"{plain}-{hashlib.sha256(str(file).encode()).hexdigest()[:8]}"
 
 
-def run(link, points, signin=False):
+def run(link, points, signed_in=False):
     def say(step):
         with lock:
             job["step"] = step
 
     try:
-        file, title = fetch(link, say, signin)
+        file, title = fetch(link, say, signed_in)
         say("Listening for whistles")
         rallies = analyse(file, say)
         top = rank(rallies)[:SHOWN]
@@ -135,6 +135,12 @@ class Handler(BaseHTTPRequestHandler):
                 job.update(status="working", step="Starting", rallies=[], error="", title="", points=None, found=0)
             points = points if isinstance(points, int) and 0 < points < 1000 else None
             threading.Thread(target=run, args=(link, points, body.get("signin") is True), daemon=True).start()
+            return self.send(200, {})
+        if self.path == "/signin":
+            try:
+                signin.open_window()
+            except (RuntimeError, OSError) as error:
+                return self.send(500, {"error": str(error)[:300]})
             return self.send(200, {})
         if self.path == "/export":
             with lock:

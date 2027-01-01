@@ -19,9 +19,12 @@ Downloaded matches are kept in the `work` folder and exported clips in `clips`, 
 
 If a link fails because YouTube wants you to "confirm you're not a bot":
 
-1. Install [Firefox](https://www.mozilla.org/firefox/) and sign in to YouTube there. Chrome and Edge won't work: Windows locks
-   their sign-ins.
-2. On the page, tick **Use my YouTube sign-in from Firefox** and try again. CourtClip doesn't save the sign-in.
+1. On the page, click **Sign in to YouTube** (this needs Google Chrome).
+2. Sign in with the Chrome window that opens, then close that window.
+3. Click **Find rallies** with **Use my YouTube sign-in** ticked (the sign-in button ticks it).
+
+The sign-in stays for next time, even with a new download of CourtClip. It's kept apart from your everyday Chrome, in the
+`.courtclip/chrome` folder in your user folder; delete that folder to sign out.
 
 YouTube can limit accounts used for downloading, so a spare account is safest. A video file needs no sign-in.
 

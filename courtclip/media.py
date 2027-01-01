@@ -1,4 +1,5 @@
 """Getting a match onto this computer, reading its sound, and cutting clips. Everything that touches files or other programs."""
+import io
 import re
 import subprocess
 from pathlib import Path
@@ -22,9 +23,9 @@ def _run(args):
         raise RuntimeError(done.stderr.decode(errors="replace").strip()[-400:] or "ffmpeg failed")
 
 
-def download(link, folder, signin=False):
+def download(link, folder, cookies=None):
     """Downloads a YouTube link into `folder`. Returns (file, title). The file is named by the video's id, never its title.
-    `signin` borrows the YouTube sign-in from Firefox: on Windows, Chrome and Edge lock theirs."""
+    `cookies` is a YouTube sign-in, as the text of a cookies.txt."""
     if not LINK.fullmatch(link):
         raise ValueError("That isn't a YouTube link")
     import deno
@@ -41,19 +42,17 @@ def download(link, folder, signin=False):
         "no_warnings": True,
         "js_runtimes": {"deno": {"path": deno.find_deno_bin()}},  # pip's folder for programs is often not on PATH
     }
-    if signin:
-        options["cookiesfrombrowser"] = ("firefox",)
+    if cookies:
+        options["cookiefile"] = io.StringIO(cookies)  # in memory: yt-dlp writes back to a real file
     try:
         with yt_dlp.YoutubeDL(options) as ydl:
             info = ydl.extract_info(link, download=True)
     except yt_dlp.utils.DownloadError as error:
-        if "could not find firefox" in str(error):
-            raise RuntimeError("Firefox isn't set up on this computer. Install it, sign in to YouTube there, then try again.") from error
         if "not a bot" not in str(error):
             raise
-        if signin:
-            raise RuntimeError("YouTube still refused. Check that you're signed in to YouTube in Firefox, or use a video file.") from error
-        raise RuntimeError("YouTube wants a sign-in first. Tick the Firefox box on the page, or use a video file.") from error
+        if cookies:
+            raise RuntimeError("YouTube still refused. Click Sign in to YouTube to sign in again, or use a video file.") from error
+        raise RuntimeError("YouTube wants a sign-in first. Click Sign in to YouTube on the page, or use a video file.") from error
     if not re.fullmatch(r"[\w-]{6,20}", info["id"]):
         raise ValueError("Unexpected video id")
     return Path(info["requested_downloads"][0]["filepath"]), info.get("title") or info["id"]

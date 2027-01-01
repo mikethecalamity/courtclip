@@ -2,7 +2,7 @@
 
 Where clips are looked at and picked. Part of the spec: start at `SPEC.md`.
 
-Code: `courtclip/app.py` (the page's server, and the `check` command), `courtclip/page.html` (the page), `tests/test_app.py`
+Code: `courtclip/app.py` (the page's server, and the `check` command), `courtclip/page.html` (the page), `courtclip/signin.py` (the YouTube sign-in), `tests/test_app.py`
 
 ## The goal
 
@@ -29,9 +29,15 @@ mode (this look: Mike, Jan 1).
 - One match at a time.
 - The page answers only to the same computer: another website open in the browser can't drive it.
 - A playlist or channel link is refused: it would download everything in it.
-- **Use my YouTube sign-in from Firefox** (Mike asked for a sign-in, Jan 1) is a box to tick when YouTube refuses a link with
-  "confirm you're not a bot". Firefox only: Chrome and Edge lock their sign-ins on Windows. CourtClip doesn't save the sign-in.
-  YouTube can limit accounts used for downloading, so a spare account is safest.
+- **YouTube sign-in** (Mike asked for a sign-in, Jan 1), for when YouTube refuses a link with "confirm you're not a bot":
+  **Sign in to YouTube** opens a Chrome window and ticks **Use my YouTube sign-in**. Chrome, because Mike doesn't want to install
+  Firefox (Mike, Jan 1).
+  - The sign-in stays in CourtClip's own Chrome profile, `.courtclip/chrome` in the user's home folder, apart from everyday
+    Chrome. A new download of CourtClip keeps it; deleting that folder signs out.
+  - The sign-in window has no debugging attached: Google refuses sign-ins in a browser a program is driving. Cookies are read
+    later by opening Chrome out of sight. Only YouTube's are used, and they're held only in memory.
+  - Google's own "allow this app" access can't download videos.
+  - YouTube can limit accounts used for downloading, so a spare account is safest.
 
 ## The website (not built)
 
