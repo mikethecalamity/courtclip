@@ -31,7 +31,7 @@ YouTube can limit accounts used for downloading, so a spare account is safest. A
 
 ## Checking a match against its score
 
-Every point is one rally, so the points played say how many rallies there should be:
+Every point is one rally, so the points played say about how many rallies there should be. Replays can add up to 10% more:
 
     .venv\Scripts\python -m courtclip check https://youtu.be/VIDEO --points 93
 

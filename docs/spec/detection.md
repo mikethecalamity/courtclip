@@ -38,6 +38,9 @@ probably missed.
 `python -m courtclip check LINK --points N` counts the rallies and compares with the points played (Mike, Jan 1: the scores say
 how many rallies there should be). The page takes the points too.
 
+**Up to 10% more rallies than points is normal**: some rallies are replayed, so they end without a point (Mike, Jan 1, a gut feel, not
+measured). Finding fewer than the points played still means some were missed.
+
 ## What was measured (Jan 1)
 
 Two real matches from the same gym, one on each court, with the numbers taken from the videos' own sound and picture:
