@@ -5,7 +5,9 @@ Usage:
     python -m courtclip check LINK --points N  count the rallies in a match and compare with the points played
 """
 import argparse
+import hashlib
 import json
+import os
 import re
 import threading
 import webbrowser
@@ -43,32 +45,39 @@ def analyse(file, say=lambda step: None):
     return find_rallies(find_whistles(*(np.concatenate(column) for column in zip(*parts))), media.movement(file))
 
 
-def fetch(source, say=lambda step: None):
+def fetch(source, say=lambda step: None, signin=False):
     """A link or a file on this computer → (file, title)."""
     if Path(source).is_file():
-        return Path(source), Path(source).stem
+        return Path(source).resolve(), Path(source).stem
     say("Downloading the match")
-    return media.download(source, WORK)
+    return media.download(source, WORK, signin)
 
 
-def run(link, points):
+def name(file):
+    """What a match's clips are named after, safe in a web address. Cameras reuse file names, so a file that wasn't
+    downloaded also gets a mark made from where it is: one match's clips never replace another's."""
+    plain = re.sub(r"[^\w-]+", "-", file.stem, flags=re.ASCII)[:60].strip("-") or "match"
+    return plain if file.parent == WORK else f"{plain}-{hashlib.sha256(str(file).encode()).hexdigest()[:8]}"
+
+
+def run(link, points, signin=False):
     def say(step):
         with lock:
             job["step"] = step
 
     try:
-        file, title = fetch(link, say)
+        file, title = fetch(link, say, signin)
         say("Listening for whistles")
         rallies = analyse(file, say)
         top = rank(rallies)[:SHOWN]
-        folder = WORK / file.stem
+        folder = WORK / name(file)
         folder.mkdir(parents=True, exist_ok=True)
         shown = []
         for place, rally in enumerate(top, 1):
             say(f"Cutting clip {place} of {len(top)}")
-            name = f"{round(rally.start):05d}.mp4"
-            media.cut(file, rally.start - LEAD, rally.end + TAIL, folder / name)
-            shown.append({"id": name, "clip": f"/clip/{file.stem}/{name}", "start": rally.start, "end": rally.end, "doubt": rally.doubt})
+            saved = f"{round(rally.start):05d}.mp4"
+            media.cut(file, rally.start - LEAD, rally.end + TAIL, folder / saved)
+            shown.append({"id": saved, "clip": f"/clip/{folder.name}/{saved}", "start": rally.start, "end": rally.end, "doubt": rally.doubt})
         with lock:
             job.update(status="done", step="", title=title, rallies=shown, found=len(rallies), points=points, file=str(file))
     except Exception as error:  # the page shows it: a thread's error would otherwise be lost
@@ -117,15 +126,15 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(body, dict) or not isinstance(body.get("ids", []), list):
             return self.send(400, {"error": "bad request"})
         if self.path == "/start":
-            link, points = str(body.get("link", "")).strip(), body.get("points")
-            if not media.LINK.fullmatch(link):
-                return self.send(400, {"error": "That isn't a YouTube link"})
+            link, points = str(body.get("link", "")).strip().strip('"'), body.get("points")
+            if not media.LINK.fullmatch(link) and not os.path.isfile(link):
+                return self.send(400, {"error": "That isn't a YouTube link, or a video file on this computer"})
             with lock:
                 if job["status"] == "working":
                     return self.send(409, {"error": "Already working on a match"})
                 job.update(status="working", step="Starting", rallies=[], error="", title="", points=None, found=0)
             points = points if isinstance(points, int) and 0 < points < 1000 else None
-            threading.Thread(target=run, args=(link, points), daemon=True).start()
+            threading.Thread(target=run, args=(link, points, body.get("signin") is True), daemon=True).start()
             return self.send(200, {})
         if self.path == "/export":
             with lock:
@@ -140,7 +149,7 @@ class Handler(BaseHTTPRequestHandler):
             CLIPS.mkdir(exist_ok=True)
             try:
                 for rally in picked:
-                    out = CLIPS / f"{Path(file).stem}-{rally['id']}"
+                    out = CLIPS / f"{name(Path(file))}-{rally['id']}"
                     media.cut_vertical(file, rally["start"] - LEAD, rally["end"] + TAIL, out, center, zoom)
             except (RuntimeError, OSError) as error:
                 return self.send(500, {"error": str(error)[:300]})

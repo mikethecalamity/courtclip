@@ -1,6 +1,6 @@
 # CourtClip: product spec
 
-Paste a link to a full match video, get a short list of ranked rally clips to pick from, and export the picks ready to post. Built
+Give it a full match video (a YouTube link or a file), get a short list of ranked rally clips to pick from, and export the picks ready to post. Built
 first for Mike's rec volleyball league, which films about 3 hours of games a week and wants highlights and bloopers for a league
 Instagram account.
 
@@ -22,7 +22,7 @@ Each rule is written once; other files point to it.
 
 ## Status
 
-Built: the page on Mike's computer (paste a YouTube link, get the longest rallies, pick, export vertical clips), and a command that
+Built: the page on Mike's computer (paste a YouTube link or a video file's path, get the longest rallies, pick, export vertical clips), and a command that
 checks a match's rally count against its score. Rallies come from whistles, and from the players standing still before each serve. Not built: blooper flags, the website, uploading,
 Instagram posts, following the ball when cropping.
 

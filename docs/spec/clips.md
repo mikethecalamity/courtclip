@@ -9,6 +9,8 @@ Code: `courtclip/media.py` (downloading, reading the sound, cutting), `courtclip
 - **Picked rallies become vertical clips** (1080 by 1920), zoomed in a little on the action (Mike, Jan 1), saved in the `clips`
   folder beside the app. The **Crop** slider moves the cut left or right, and the **Zoom** slider goes from 1 to 3: one setting for
   all picked clips. It's set by hand for now: the app doesn't follow the ball.
+- **Clips from a video file** are named after it, plus a short mark made from its location, so files with the same name don't
+  overwrite each other's clips.
 - **Each picked clip shows a frame of exactly what the export keeps.** The sums in `courtclip/page.html`'s CSS must stay the same
   as `cut_vertical` in `courtclip/media.py`.
 - **Scheduled Instagram posts** are wanted (Mike, Jan 1), not built. Until then, Meta Business Suite schedules posts for free.
