@@ -36,6 +36,33 @@ class Analyse(unittest.TestCase):
             self.assertEqual(app.analyse("match.mp4"), [])
 
 
+class Progress(unittest.TestCase):
+    def test_download_counts_picture_and_sound_apart(self):
+        steps = []
+        with tempfile.TemporaryDirectory() as folder, mock.patch("yt_dlp.YoutubeDL") as ydl:
+            ydl.return_value.__enter__.return_value.extract_info.side_effect = DownloadError("x")
+            with self.assertRaises(DownloadError):
+                media.download("https://youtu.be/abcdefghijk", Path(folder), say=lambda *step: steps.append(step))
+        (hook,) = ydl.call_args.args[0]["progress_hooks"]
+        hook({"downloaded_bytes": 5, "info_dict": {}})  # size not known yet
+        hook({"downloaded_bytes": 5, "total_bytes": 20, "info_dict": {"vcodec": "avc1"}})
+        hook({"downloaded_bytes": 9, "total_bytes_estimate": 10, "info_dict": {"vcodec": "none"}})
+        self.assertEqual(steps, [("Downloading the video", 0.25), ("Downloading the sound", 0.9)])
+
+
+    def test_steps_end_full_and_a_length_nobody_knows_is_no_number(self):
+        steps = []
+        one_minute = [np.zeros(SR * 30, dtype=np.float32)] * 2
+        for total in (60, None):
+            with (
+                mock.patch.object(media, "length", return_value=total),
+                mock.patch.object(media, "sound", return_value=iter(one_minute)),
+                mock.patch.object(media, "movement", side_effect=lambda file, seen: seen(60)),
+            ):
+                app.analyse("match.mp4", lambda step, share=None: steps.append(share))
+        self.assertEqual(steps, [None, 0.5, 1, None, 1] + [None, None])
+
+
 class Page(unittest.TestCase):
     def setUp(self):
         self.server = app.Server(("127.0.0.1", 0), app.Handler)

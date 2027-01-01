@@ -23,7 +23,7 @@ def _run(args):
         raise RuntimeError(done.stderr.decode(errors="replace").strip()[-400:] or "ffmpeg failed")
 
 
-def download(link, folder, cookies=None):
+def download(link, folder, cookies=None, say=lambda step, share=None: None):
     """Downloads a YouTube link into `folder`. Returns (file, title). The file is named by the video's id, never its title.
     `cookies` is a YouTube sign-in, as the text of a cookies.txt."""
     if not LINK.fullmatch(link):
@@ -31,8 +31,15 @@ def download(link, folder, cookies=None):
     import deno
     import yt_dlp
 
+    def progress(now):
+        total = now.get("total_bytes") or now.get("total_bytes_estimate")
+        if total:  # the picture and the sound come as two downloads
+            what = "sound" if now.get("info_dict", {}).get("vcodec") == "none" else "video"
+            say(f"Downloading the {what}", now.get("downloaded_bytes", 0) / total)
+
     folder.mkdir(parents=True, exist_ok=True)
     options = {
+        "progress_hooks": [progress],
         "format": "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[ext=mp4]/b",
         "outtmpl": str(folder / "%(id)s.%(ext)s"),
         "merge_output_format": "mp4",
@@ -58,6 +65,13 @@ def download(link, folder, cookies=None):
     return Path(info["requested_downloads"][0]["filepath"]), info.get("title") or info["id"]
 
 
+def length(file):
+    """Seconds of video, for the progress bars. None when the file doesn't say."""
+    about = subprocess.run([FFMPEG, "-i", str(file)], capture_output=True).stderr.decode(errors="replace")
+    found = re.search(r"Duration: (\d+):(\d+):([\d.]+)", about)
+    return int(found[1]) * 3600 + int(found[2]) * 60 + float(found[3]) if found else None
+
+
 def sound(file, seconds=60):
     """The match's sound as pieces of mono samples at SR, `seconds` at a time, so a 3-hour match never sits in memory whole."""
     want = SR * seconds * 4
@@ -73,11 +87,12 @@ def sound(file, seconds=60):
         raise RuntimeError("Couldn't read the sound of that video")
 
 
-def movement(file, each=0.2):
+def movement(file, each=0.2, seen=lambda seconds: None):
     """How much of the picture changes, five times a second: (times, share of the court's part of the picture that moved),
     or None for a file with no picture.
 
     The picture is shrunk to 160 by 90 and read in grey: enough to see twelve players stop and start.
+    `seen` is told how many seconds into the match it has got.
     """
     width, height = 160, 90
     times, moved, before = [], [], None
@@ -92,6 +107,7 @@ def movement(file, each=0.2):
             frame = np.frombuffer(raw, dtype=np.uint8).reshape(height, width)[28:86, 12:148].astype(np.int16)
             if before is not None:
                 times.append(len(times) * each + each)
+                seen(times[-1])
                 moved.append(float((np.abs(frame - before) > 22).mean()))
             before = frame
     if ffmpeg.returncode and times:

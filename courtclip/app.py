@@ -18,7 +18,7 @@ import numpy as np
 
 from . import media, signin
 from .rallies import find_rallies, rank
-from .whistles import HOP, find_whistles, frames
+from .whistles import HOP, SR, find_whistles, frames
 
 HOME = Path.cwd()
 WORK, CLIPS = HOME / "work", HOME / "clips"
@@ -27,30 +27,43 @@ SHOWN = 30  # rallies cut for the page
 LEAD, TAIL = 2.0, 2.5  # seconds kept before the serve whistle and after the last one
 PAGE = (Path(__file__).parent / "page.html").read_bytes()
 
-job = {"status": "idle", "step": "", "title": "", "rallies": [], "error": "", "points": None, "found": 0}
+# Each gets its own bar on the page. A file on this computer starts at the third
+STEPS = ("Downloading the video", "Downloading the sound", "Listening for whistles", "Watching for the serves", "Cutting the clips")
+
+job = {"steps": [], "status": "idle", "step": "", "share": None, "title": "", "rallies": [], "error": "", "points": None, "found": 0}
 lock = threading.Lock()
 
 
-def analyse(file, say=lambda step: None):
+def analyse(file, say=lambda step, share=None: None):
     """Every rally in a match, in order."""
-    parts, kept = [], np.zeros(0, dtype=np.float32)
+    parts, kept, heard = [], np.zeros(0, dtype=np.float32), 0
+    total = media.length(file)
+
+    def reached(step, seconds):
+        if total:
+            say(step, seconds / total)
+
+    say(STEPS[2])
     for piece in media.sound(file):
+        heard += len(piece) / SR
+        reached(STEPS[2], heard)
         samples = np.concatenate([kept, piece])
         parts.append(frames(samples))
         # Carry the samples the next frame still needs, so frames stay 13 ms apart across pieces
         kept = samples[len(parts[-1].freq) * HOP :]
     if not parts:
         return []
-    say("Watching for the serves")
-    return find_rallies(find_whistles(*(np.concatenate(column) for column in zip(*parts))), media.movement(file))
+    say(STEPS[3])
+    moved = media.movement(file, seen=lambda seconds: reached(STEPS[3], seconds))
+    return find_rallies(find_whistles(*(np.concatenate(column) for column in zip(*parts))), moved)
 
 
-def fetch(source, say=lambda step: None, signed_in=False):
+def fetch(source, say=lambda step, share=None: None, signed_in=False):
     """A link or a file on this computer → (file, title)."""
     if Path(source).is_file():
         return Path(source).resolve(), Path(source).stem
-    say("Downloading the match")
-    return media.download(source, WORK, signin.cookies() if signed_in else None)
+    say(STEPS[0])
+    return media.download(source, WORK, signin.cookies() if signed_in else None, say)
 
 
 def name(file):
@@ -61,20 +74,20 @@ def name(file):
 
 
 def run(link, points, signed_in=False):
-    def say(step):
+    def say(step, share=None):
+        # share: how much of the step is done, 0 to 1. None when nobody can tell
         with lock:
-            job["step"] = step
+            job.update(step=step, share=None if share is None else min(1, round(share, 2)))
 
     try:
         file, title = fetch(link, say, signed_in)
-        say("Listening for whistles")
         rallies = analyse(file, say)
         top = rank(rallies)[:SHOWN]
         folder = WORK / name(file)
         folder.mkdir(parents=True, exist_ok=True)
         shown = []
         for place, rally in enumerate(top, 1):
-            say(f"Cutting clip {place} of {len(top)}")
+            say(STEPS[4], (place - 1) / len(top))
             saved = f"{round(rally.start):05d}.mp4"
             media.cut(file, rally.start - LEAD, rally.end + TAIL, folder / saved)
             shown.append({"id": saved, "clip": f"/clip/{folder.name}/{saved}", "start": rally.start, "end": rally.end, "doubt": rally.doubt})
@@ -132,7 +145,7 @@ class Handler(BaseHTTPRequestHandler):
             with lock:
                 if job["status"] == "working":
                     return self.send(409, {"error": "Already working on a match"})
-                job.update(status="working", step="Starting", rallies=[], error="", title="", points=None, found=0)
+                job.update(status="working", step="Starting", steps=STEPS if media.LINK.fullmatch(link) else STEPS[2:], share=None, rallies=[], error="", title="", points=None, found=0)
             points = points if isinstance(points, int) and 0 < points < 1000 else None
             threading.Thread(target=run, args=(link, points, body.get("signin") is True), daemon=True).start()
             return self.send(200, {})
@@ -168,9 +181,13 @@ class Server(ThreadingHTTPServer):
 
 
 def check(source, points):
+    def say(step, share=None):
+        if share is None:  # once a step, not at every percent
+            print(step)
+
     try:
-        file, _ = fetch(source, print)
-        rallies = analyse(file, print)
+        file, _ = fetch(source, say)
+        rallies = analyse(file, say)
     except (RuntimeError, ValueError) as error:
         return print(error)
     print(f"Rallies found: {len(rallies)}" + (f"   Points played: {points}   Difference: {len(rallies) - points:+d}" if points else ""))

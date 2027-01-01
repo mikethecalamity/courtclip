@@ -27,6 +27,8 @@ ranked order (`docs/spec/detection.md`, "Ranking"), each with a player, a **Pick
 mode (this look: Mike, Jan 1).
 
 - One match at a time.
+- While a match is worked on, the page shows a progress bar for each step (Mike, Jan 1): downloading the video and the sound,
+  listening for whistles, watching for the serves, and cutting the clips. A video file skips the downloads.
 - The page answers only to the same computer: another website open in the browser can't drive it.
 - A playlist or channel link is refused: it would download everything in it.
 - **YouTube sign-in** (Mike asked for a sign-in, Jan 1), for when YouTube refuses a link with "confirm you're not a bot":
@@ -38,6 +40,7 @@ mode (this look: Mike, Jan 1).
     later by opening Chrome out of sight. Only YouTube's are used, and they're held only in memory.
   - Google's own "allow this app" access can't download videos.
   - YouTube can limit accounts used for downloading, so a spare account is safest.
+  - Worked on Mike's computer on Jan 1: signed in with the Chrome window, and the download started.
 
 ## The website (not built)
 
