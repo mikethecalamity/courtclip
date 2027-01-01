@@ -44,6 +44,7 @@
   #score div { display: flex; flex-direction: column-reverse; gap: 4px; align-items: center; }
   #score dt { white-space: nowrap; }
   #score .tile { margin: 0; min-width: 96px; padding: 0 12px; font-size: 48px; line-height: 64px; border-radius: 8px; }
+  #sorting { margin: 0 0 16px; } #sort { font: inherit; height: 44px; margin-left: 8px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--field); background: var(--raised); color: var(--text); }
   #list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
   .card:has(.pick :checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
@@ -99,6 +100,7 @@
       <div id="played"><dt>Points played</dt><dd class="tile" id="total"></dd></div>
     </dl>
   </section>
+  <div id="sorting" hidden><label for="sort">Sort by</label> <select id="sort"><option value="rank">Longest first</option><option value="start">Match order</option></select></div>
   <ul id="list"></ul>
 </main>
 <div id="bar" hidden>
@@ -129,6 +131,10 @@ function frame() {
   $("centerText").textContent = off ? `${Math.abs(off)}% ${off < 0 ? "left" : "right"}` : "Middle";
   $("zoomText").textContent = zoom.toFixed(1) + "×";
   for (const id of ["center", "zoom"]) $(id).setAttribute("aria-valuetext", $(id + "Text").textContent);
+}
+function sort() {
+  const by = $("sort").value;
+  $("list").append(...[...$("list").children].sort((a, b) => a[by] - b[by]));  // moved, not remade: picks stay
 }
 function make(tag, className, text = "") {
   return Object.assign(document.createElement(tag), { className, textContent: text });
@@ -174,7 +180,7 @@ function draw(state) {
     $("total").textContent = state.points;
     $("played").hidden = !state.points || state.until !== null;
     const extra = state.found - state.points;
-    let text = state.found ? `Top ${state.rallies.length}, longest first` : "No rallies found";
+    let text = state.found ? `Top ${state.rallies.length} by length` : "No rallies found";
     if (state.until !== null) text += `. Only the first ${clock(state.until)} of the match.`;
     else if (state.points) text += extra ? `. ${Math.abs(extra)} ${extra > 0 ? "more" : "fewer"} found than points played.` : ". One for every point played.";
     status.textContent = text;
@@ -185,7 +191,7 @@ function draw(state) {
   const list = $("list");
   list.textContent = "";
   state.rallies.forEach((rally, i) => {
-    const item = make("li", "card"), view = make("div", "view"), meta = make("div", "meta");
+    const item = Object.assign(make("li", "card"), { rank: i, start: rally.start }), view = make("div", "view"), meta = make("div", "meta");
     const video = Object.assign(make("video", ""), { src: rally.clip, controls: true, preload: "metadata" });
     video.addEventListener("loadedmetadata", () => { if (video.videoWidth && video.videoHeight) list.style.setProperty("--shape", video.videoWidth / video.videoHeight); });
     view.append(video, make("div", "keep"));
@@ -199,7 +205,8 @@ function draw(state) {
     item.append(view, meta);
     list.append(item);
   });
-  $("bar").hidden = !state.rallies.length;
+  sort();
+  $("bar").hidden = $("sorting").hidden = !state.rallies.length;
   $("exported").textContent = "";
   count();
 }
@@ -243,6 +250,7 @@ $("export").addEventListener("click", async () => {
 });
 $("center").addEventListener("input", frame);
 $("zoom").addEventListener("input", frame);
+$("sort").addEventListener("change", sort);
 frame();
 poll();
 </script>

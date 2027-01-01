@@ -22,7 +22,8 @@ Two parts (Mike, Jan 1):
 
 `run.bat` opens a page served by Mike's own computer (Windows; Mike, Jan 1). Its one box takes a link to one YouTube video, or the
 path of a video file on that computer (Mike, Jan 1); points played are optional. When the match is done, scoreboard tiles show the rallies found and any points played, and the top 30 rallies appear in
-ranked order (`docs/spec/detection.md`, "Ranking"), each with a player, a **Pick** box and, where it applies, "Maybe two points".
+ranked order (`docs/spec/detection.md`, "Ranking"), each with a player, a **Pick** box and, where it applies, "Maybe two points". **Sort by** switches
+between longest first and match order (Mike, Jan 1); each clip keeps its number, and picks stay picked.
 **Export N clips** saves the picked ones as vertical videos (`docs/spec/clips.md`). The page follows the computer's dark or light
 mode (this look: Mike, Jan 1).
 
