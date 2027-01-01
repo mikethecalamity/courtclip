@@ -1,0 +1,47 @@
+# CourtClip: product spec
+
+Paste a link to a full match video, get a short list of ranked rally clips to pick from, and export the picks ready to post. Built
+first for Mike's rec volleyball league, which films about 3 hours of games a week and wants highlights and bloopers for a league
+Instagram account.
+
+This describes CourtClip as it is, with the rules Mike has set. Open work is in `TODO.md`.
+
+## Where to look
+
+This page has the main rules. Everything else is by topic, one file each. Read the ones your work touches.
+
+| File                     | What's in it                                                               |
+| ------------------------ | -------------------------------------------------------------------------- |
+| `docs/spec/detection.md` | Finding rallies from whistles and motion, ranking them, spotting bloopers. |
+| `docs/spec/review.md`    | The desktop app and the website where people review and flag clips.        |
+| `docs/spec/clips.md`     | Cutting, cropping to vertical, and posting to Instagram.                   |
+| `CLAUDE.md`              | How to work here: checks, reviewers, rules.                                |
+
+A new decision goes in its topic's file, with who and when: "(Mike, Jan 1)". It goes here only if it applies everywhere.
+Each rule is written once; other files point to it.
+
+## Status
+
+Nothing is built yet. The agent kit, this spec and the docs check are in place.
+
+## Decisions to keep
+
+- **Whistles and motion find the plays. Voices never do** (Mike, Jan 1). An earlier tool followed one mic'd player's reactions: it
+  picked wrong moments and favored that player's team. Details in `docs/spec/detection.md`.
+- **For the whole league, not one player** (Mike, Jan 1). Both teams count the same.
+- **Five good clips from a match is a win, and time doesn't matter** (Mike, Jan 1). Processing may take as long as the match itself.
+- **Even just cutting a match into rallies helps** (Mike, Jan 1). So that comes first, and ranking after.
+- **A desktop app and a website** (Mike, Jan 1). The app on Mike's computer cuts a match into clips and uploads them by itself; on the
+  website, players and admins review them and flag the ones worth posting (`docs/spec/review.md`). The app comes first, with a page of
+  its own, so finding and cutting stay apart from the page.
+- **The name is CourtClip**, one word, singular (Mike, Jan 1).
+- **This repository is public.** No video, sound or pictures from real games in it, and made-up names only.
+
+## The camera
+
+Fixed, just behind the back line on one side. The near side is clear. The far side is small but usable (Mike, Jan 1).
+
+## Working on it
+
+- Python, on Mike's computer. Checks: `python -m unittest discover -s tests` and `python tools/check_docs.py`.
+- `tools/check_docs.py` fails when a doc names a file that doesn't exist. Run it after moving or renaming anything.

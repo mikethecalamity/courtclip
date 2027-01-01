@@ -1,0 +1,22 @@
+# Match videos and clips never go in the repository: they're big, and they show real people (SPEC.md)
+*.mp4
+*.mov
+*.mkv
+*.webm
+*.m4a
+*.wav
+/work/
+/clips/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# misc
+.DS_Store
+.env*
+
+# Agent worktrees (temporary copies of the repo)
+/.claude/worktrees/
