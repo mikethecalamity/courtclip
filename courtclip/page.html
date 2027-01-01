@@ -35,6 +35,7 @@
   #progress { max-width: 720px; margin: 16px 0 0; padding: 0; list-style: none; }
   #progress li { display: grid; grid-template-columns: 200px 1fr 48px; gap: 16px; align-items: center; min-height: 32px; color: var(--dim); }
   #progress [aria-current=step] { color: var(--text); } #progress span:last-child { text-align: right; }
+  #working button { margin: 16px 8px 0 0; } #note { margin: 8px 0 0; color: var(--dim); } [hidden] { display: none; }
   progress { width: 100%; height: 8px; accent-color: var(--accent); }
   #status { margin: 0; color: var(--dim); } #status.error { color: var(--error); }
   /* Numbers look like the flip scoreboard beside a court */
@@ -87,7 +88,12 @@
   </form>
   <section id="result">
     <div><h2 id="title" hidden></h2><p id="status" role="status" aria-live="polite">The match’s longest rallies show up here, ready to pick</p>
-      <ul id="progress" hidden></ul></div>
+      <div id="working" hidden>
+        <ul id="progress"></ul>
+        <button id="keep" type="button" class="quiet">Use what’s done so far</button>
+        <button id="stop" type="button" class="quiet">Stop</button>
+        <p id="note" role="status" aria-live="polite"></p>
+      </div></div>
     <dl id="score" hidden>
       <div><dt>Rallies found</dt><dd class="tile" id="found"></dd></div>
       <div id="played"><dt>Points played</dt><dd class="tile" id="total"></dd></div>
@@ -142,28 +148,35 @@ function bars(state) {
     row.setAttribute("aria-current", i === at ? "step" : "false");
   });
 }
+let step = "";
 function draw(state) {
+  if (state.step !== step) { $("keep").disabled = false; $("note").textContent = ""; }
+  step = state.step;
   const now = JSON.stringify(state);
   if (now === shown) return;
   shown = now;
   const working = state.status === "working", done = state.status === "done";
   $("go").disabled = working;
   $("title").hidden = $("score").hidden = !done;
-  $("progress").hidden = !working;
+  $("working").hidden = !working;
+  if (!working) { $("stop").disabled = false; $("note").textContent = ""; }
+  $("keep").hidden = !state.steps.slice(-3).includes(state.step);  // half a download is no use
   if (working) bars(state);
   const status = $("status");
   status.className = state.status === "error" ? "error" : "";
-  const step = state.step + "… A full match can take a while.";
-  if (working) { if (status.textContent !== step) status.textContent = step; }  // read aloud once a step, not at every percent
+  const doing = state.step + "… A full match can take a while.";
+  if (state.status === "stopped") status.textContent = "Stopped";
+  if (working) { if (status.textContent !== doing) status.textContent = doing; }  // read aloud once a step, not at every percent
   else if (state.status === "error") status.textContent = state.error;
   else if (done) {
     $("title").textContent = state.title;
     $("found").textContent = state.found;
     $("total").textContent = state.points;
-    $("played").hidden = !state.points;
+    $("played").hidden = !state.points || state.until !== null;
     const extra = state.found - state.points;
     let text = state.found ? `Top ${state.rallies.length}, longest first` : "No rallies found";
-    if (state.points) text += extra ? `. ${Math.abs(extra)} ${extra > 0 ? "more" : "fewer"} found than points played.` : ". One for every point played.";
+    if (state.until !== null) text += `. Only the first ${clock(state.until)} of the match.`;
+    else if (state.points) text += extra ? `. ${Math.abs(extra)} ${extra > 0 ? "more" : "fewer"} found than points played.` : ". One for every point played.";
     status.textContent = text;
   }
   const key = JSON.stringify(state.rallies.map((r) => r.clip));
@@ -193,7 +206,7 @@ function draw(state) {
 async function poll() {
   const state = await fetch("/state").then((r) => r.json()).catch(() => null);
   if (state) draw(state);
-  else { shown = ""; $("progress").hidden = true; $("status").className = "error"; $("status").textContent = "CourtClip isn't running. Start it again."; }
+  else { shown = ""; $("working").hidden = true; $("status").className = "error"; $("status").textContent = "CourtClip isn't running. Start it again."; }
   setTimeout(poll, 1500);
 }
 $("form").addEventListener("submit", async (event) => {
@@ -204,6 +217,14 @@ $("form").addEventListener("submit", async (event) => {
   if (answer.ok) shown = "";
   else { $("go").disabled = false; $("status").className = "error"; $("status").textContent = answer.error; }
 });
+async function end(button, body, doing) {
+  $(button).disabled = true;
+  $("note").textContent = doing;
+  const answer = await post("/stop", body);
+  if (!answer.ok) { $(button).disabled = false; $("note").textContent = answer.error; }
+}
+$("stop").addEventListener("click", () => end("stop", {}, "Stopping…"));
+$("keep").addEventListener("click", () => end("keep", { keep: true, step }, "Going on with what’s done so far…"));
 $("window").addEventListener("click", async () => {
   const answer = await post("/signin", {});
   if (answer.ok) $("signin").checked = true;

@@ -25,16 +25,16 @@ class Analyse(unittest.TestCase):
         samples = sound(150, tones)
         pieces = [samples[i : i + SR * 7 + 13] for i in range(0, len(samples), SR * 7 + 13)]
         with mock.patch.object(media, "movement", return_value=None):
-            with mock.patch.object(media, "sound", return_value=iter([samples])):
-                whole = app.analyse("match.mp4")
-            with mock.patch.object(media, "sound", return_value=iter(pieces)):
-                in_pieces = app.analyse("match.mp4")
+            with mock.patch.object(media, "sound", return_value=(piece for piece in [samples])):
+                whole, _ = app.analyse("match.mp4")
+            with mock.patch.object(media, "sound", return_value=(piece for piece in pieces)):
+                in_pieces, _ = app.analyse("match.mp4")
         self.assertEqual(len(whole), 8)
         self.assertEqual(whole, in_pieces)
 
     def test_no_sound(self):
-        with mock.patch.object(media, "sound", return_value=iter([])):
-            self.assertEqual(app.analyse("match.mp4"), [])
+        with mock.patch.object(media, "sound", return_value=(piece for piece in [])):
+            self.assertEqual(app.analyse("match.mp4"), ([], None))
 
 
 class Progress(unittest.TestCase):
@@ -48,7 +48,7 @@ class Progress(unittest.TestCase):
         hook({"downloaded_bytes": 5, "info_dict": {}})  # size not known yet
         hook({"downloaded_bytes": 5, "total_bytes": 20, "info_dict": {"vcodec": "avc1"}})
         hook({"downloaded_bytes": 9, "total_bytes_estimate": 10, "info_dict": {"vcodec": "none"}})
-        self.assertEqual(steps, [("Downloading the video", 0.25), ("Downloading the sound", 0.9)])
+        self.assertEqual(steps, [("Downloading the video", None), ("Downloading the video", 0.25), ("Downloading the sound", 0.9)])
 
 
     def test_steps_end_full_and_a_length_nobody_knows_is_no_number(self):
@@ -57,11 +57,73 @@ class Progress(unittest.TestCase):
         for total in (60, None):
             with (
                 mock.patch.object(media, "length", return_value=total),
-                mock.patch.object(media, "sound", return_value=iter(one_minute)),
-                mock.patch.object(media, "movement", side_effect=lambda file, seen: seen(60)),
+                mock.patch.object(media, "sound", return_value=(piece for piece in one_minute)),
+                mock.patch.object(media, "movement", side_effect=lambda file, seen: [seen(60), None][1]),
             ):
                 app.analyse("match.mp4", lambda step, share=None: steps.append(share))
-        self.assertEqual(steps, [None, 0.5, 1, None, 1] + [None, None])
+        self.assertEqual(steps, [None, 0.5, 1, None, 1] + [None] * 5)
+
+
+class Stop(unittest.TestCase):
+    def setUp(self):
+        self.addCleanup(app.stop.clear)
+        self.addCleanup(app.enough.clear)
+        job = mock.patch.dict(app.job, status="working", step="", rallies=[])
+        job.start()
+        self.addCleanup(job.stop)
+
+    def match(self, at):
+        """150 seconds of whistles, with the "use what's done" button pressed `at` (step, seconds)."""
+        tones = [(t, 0.5, 3700) for t in (5, 12, 21.4, 25.4, 34.8, 52.8, 62.2, 69.2, 78.6, 83.6, 93, 102, 111.4, 115.4, 124.8, 135.8)]
+        samples = sound(150, tones)
+
+        def say(step, share=None):
+            if step == at[0] and share and share * 150 >= at[1]:
+                app.enough.set()
+            elif step != at[0]:
+                app.enough.clear()
+
+        def movement(file, seen):
+            watched = next((s for s in range(1, 151) if seen(s)), 150)
+            self.assertEqual(watched, at[1])
+
+        with (
+            mock.patch.object(media, "length", return_value=150),
+            mock.patch.object(media, "sound", return_value=(piece for piece in np.split(samples, 15))),
+            mock.patch.object(media, "movement", movement),
+        ):
+            return app.analyse("match.mp4", say)
+
+    def test_going_on_with_part_of_a_match(self):
+        for step in ("Listening for whistles", "Watching for the serves"):
+            rallies, until = self.match((step, 60))
+            self.assertEqual(until, 60)
+            self.assertEqual([round(r.start) for r in rallies], [5, 22, 35], step)
+
+    def test_buttons_while_cutting(self):
+        rallies = [Rally(start, start + 9) for start in (10, 30, 50)]
+        for button, status, clips in ((app.enough, "done", 1), (app.stop, "stopped", 0)):
+            app.stop.clear()
+            with (
+                tempfile.TemporaryDirectory() as folder,
+                mock.patch.object(app, "WORK", Path(folder)),
+                mock.patch.object(app, "fetch", return_value=(Path("match.mp4"), "Match")),
+                mock.patch.object(media, "length", return_value=90),
+                mock.patch.object(app, "analyse", return_value=(rallies[-1:] if button is app.stop else rallies, None)),
+                mock.patch.object(media, "cut", side_effect=lambda *args: button.set()),
+            ):
+                app.job.update(status="working", rallies=[])
+                app.run("match.mp4", None)
+            self.assertEqual((app.job["status"], len(app.job["rallies"])), (status, clips))
+
+    def test_stop_gives_up(self):
+        def fetch(link, say, signed_in):
+            app.stop.set()
+            say(app.STEPS[0], 0.5)
+
+        with mock.patch.object(app, "fetch", fetch):
+            app.run("https://youtu.be/abcdefghijk", None)
+        self.assertEqual(app.job["status"], "stopped")
 
 
 class Log(unittest.TestCase):
@@ -119,7 +181,7 @@ class Page(unittest.TestCase):
             with (
                 mock.patch.object(app, "WORK", home / "work"),
                 mock.patch.dict(app.job),
-                mock.patch.object(app, "analyse", return_value=[Rally(10, 20)]),
+                mock.patch.object(app, "analyse", return_value=([Rally(10, 20)], None)),
                 mock.patch.object(media, "cut", cut),
             ):
                 app.job["status"] = "idle"
@@ -137,6 +199,19 @@ class Page(unittest.TestCase):
     def test_neither_a_link_nor_a_file(self):
         for link in ("", "C:/nowhere/match.mp4", tempfile.gettempdir(), "x" * 5000, "a\0b"):
             self.assertEqual(self.ask("POST", "/start", {"link": link}), 400, link[:40])
+
+    def test_stop_buttons(self):
+        self.addCleanup(app.stop.clear)
+        self.addCleanup(app.enough.clear)
+        with mock.patch.dict(app.job, status="idle"):
+            self.assertEqual(self.ask("POST", "/stop", {}), 409)
+        with mock.patch.dict(app.job, status="working", step=app.STEPS[3]):
+            self.assertEqual(self.ask("POST", "/stop", {"keep": True, "step": app.STEPS[2]}), 409)  # the page was behind
+            self.assertFalse(app.enough.is_set())
+            self.assertEqual(self.ask("POST", "/stop", {"keep": True, "step": app.STEPS[3]}), 200)
+            self.assertTrue(app.enough.is_set() and not app.stop.is_set())
+            self.assertEqual(self.ask("POST", "/stop", {}), 200)
+            self.assertTrue(app.stop.is_set())
 
     def test_sign_in_button(self):
         with mock.patch.object(signin, "start") as start:

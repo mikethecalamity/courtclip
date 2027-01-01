@@ -29,6 +29,10 @@ mode (this look: Mike, Jan 1).
 - One match at a time.
 - While a match is worked on, the page shows a progress bar for each step (Mike, Jan 1): downloading the video and the sound,
   listening for whistles, watching for the serves, and cutting the clips. A video file skips the downloads.
+- Two buttons show meanwhile (Mike, Jan 1). **Stop** gives up; a stopped download carries on from where it was if the same link is
+  used again. **Use what's done so far** ends the current step there and goes on with that part of the match: ended while listening
+  or watching, the page says how much of the match was covered instead of comparing with the points played; while clips are being
+  cut, it shows the ones already cut. It isn't offered during a download: half a download is no use.
 - Each run, of the page or `check`, writes a log in `.logs` beside `run.bat` and prints its path in the window, to paste into a chat
   when a clip comes out wrong (Mike, Jan 1): versions, each step's time, every whistle signal with what it was taken for and how
   still the players were, the top 30 rallies, exports and errors. Never the sign-in's cookies. Git ignores the folder, because logs

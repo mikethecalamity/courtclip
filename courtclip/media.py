@@ -33,9 +33,9 @@ def download(link, folder, cookies=None, say=lambda step, share=None: None):
 
     def progress(now):
         total = now.get("total_bytes") or now.get("total_bytes_estimate")
-        if total:  # the picture and the sound come as two downloads
-            what = "sound" if now.get("info_dict", {}).get("vcodec") == "none" else "video"
-            say(f"Downloading the {what}", now.get("downloaded_bytes", 0) / total)
+        # The picture and the sound come as two downloads
+        what = "sound" if now.get("info_dict", {}).get("vcodec") == "none" else "video"
+        say(f"Downloading the {what}", now.get("downloaded_bytes", 0) / total if total else None)
 
     folder.mkdir(parents=True, exist_ok=True)
     options = {
@@ -78,39 +78,46 @@ def sound(file, seconds=60):
     with subprocess.Popen(
         [FFMPEG, "-v", "error", "-i", str(file), "-vn", "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"], stdout=subprocess.PIPE
     ) as ffmpeg:
-        while True:
-            piece = ffmpeg.stdout.read(want)
-            if not piece:
-                break
-            yield np.frombuffer(piece[: len(piece) // 4 * 4], dtype="<f4")
+        try:
+            while piece := ffmpeg.stdout.read(want):
+                yield np.frombuffer(piece[: len(piece) // 4 * 4], dtype="<f4")
+        except BaseException:  # stopped early: don't wait for the rest of the match
+            ffmpeg.kill()
+            raise
     if ffmpeg.returncode:
         raise RuntimeError("Couldn't read the sound of that video")
 
 
-def movement(file, each=0.2, seen=lambda seconds: None):
+def movement(file, each=0.2, seen=lambda seconds: False):
     """How much of the picture changes, five times a second: (times, share of the court's part of the picture that moved),
     or None for a file with no picture.
 
     The picture is shrunk to 160 by 90 and read in grey: enough to see twelve players stop and start.
-    `seen` is told how many seconds into the match it has got.
+    `seen` is told how many seconds into the match it has got, and ends the watching there by saying True.
     """
     width, height = 160, 90
-    times, moved, before = [], [], None
+    times, moved, before, ended = [], [], None, False
     grey = f"fps={1 / each:g},scale={width}:{height},format=gray"
     command = [FFMPEG, "-v", "fatal", "-i", str(file), "-an", "-vf", grey, "-f", "rawvideo", "-"]
     with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as ffmpeg:
-        while True:
-            raw = ffmpeg.stdout.read(width * height)
-            if len(raw) < width * height:
-                break
-            # The middle and bottom of the picture: the court, not the wall or the next court's far end
-            frame = np.frombuffer(raw, dtype=np.uint8).reshape(height, width)[28:86, 12:148].astype(np.int16)
-            if before is not None:
-                times.append(len(times) * each + each)
-                seen(times[-1])
-                moved.append(float((np.abs(frame - before) > 22).mean()))
-            before = frame
-    if ffmpeg.returncode and times:
+        try:
+            while not ended:
+                raw = ffmpeg.stdout.read(width * height)
+                if len(raw) < width * height:
+                    break
+                # The middle and bottom of the picture: the court, not the wall or the next court's far end
+                frame = np.frombuffer(raw, dtype=np.uint8).reshape(height, width)[28:86, 12:148].astype(np.int16)
+                if before is not None:
+                    times.append(len(times) * each + each)
+                    moved.append(float((np.abs(frame - before) > 22).mean()))
+                    ended = seen(times[-1])
+                before = frame
+        except BaseException:
+            ffmpeg.kill()
+            raise
+        if ended:
+            ffmpeg.kill()
+    if ffmpeg.returncode and times and not ended:
         raise RuntimeError("Couldn't read the picture of that video")
     return (times, moved) if times else None  # no picture at all: whistles alone will have to do
 
