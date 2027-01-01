@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from courtclip.whistles import SR, find_whistles, frames
+from courtclip.whistles import SR, find_whistles, frames, side
 
 
 def sound(seconds, tones):
@@ -23,6 +23,13 @@ class FindWhistles(unittest.TestCase):
             self.assertAlmostEqual(whistle.start, start, delta=0.06)
             self.assertAlmostEqual(whistle.end, start + length, delta=0.06)
             self.assertAlmostEqual(whistle.freq, pitch, delta=20)
+
+    def test_side_a_whistle_comes_from(self):
+        whistle, quiet = sound(1, [(0, 1, 3700)]), sound(1, [])
+        self.assertAlmostEqual(side(whistle, whistle / 2, 3700), 6, delta=0.1)
+        self.assertAlmostEqual(side(whistle / 2, whistle, 3700), -6, delta=0.1)
+        self.assertEqual(side(whistle, whistle, 3700), 0)
+        self.assertGreater(side(whistle, quiet, 3700), 20)
 
     def test_a_squeak_a_low_hum_and_noise_are_not_whistles(self):
         # 80 ms at whistle pitch is a shoe; 1 kHz is a voice or a hum

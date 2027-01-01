@@ -72,15 +72,17 @@ def length(file):
     return int(found[1]) * 3600 + int(found[2]) * 60 + float(found[3]) if found else None
 
 
-def sound(file, seconds=60):
-    """The match's sound as pieces of mono samples at SR, `seconds` at a time, so a 3-hour match never sits in memory whole."""
-    want = SR * seconds * 4
+def sound(file, seconds=60, sides=1):
+    """The match's sound as pieces of mono samples at SR, `seconds` at a time, so a 3-hour match never sits in memory whole.
+    With `sides=2` each piece is a row for the left and a row for the right."""
+    want = SR * seconds * 4 * sides
     with subprocess.Popen(
-        [FFMPEG, "-v", "error", "-i", str(file), "-vn", "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"], stdout=subprocess.PIPE
+        [FFMPEG, "-v", "error", "-i", str(file), "-vn", "-ac", str(sides), "-ar", str(SR), "-f", "f32le", "-"], stdout=subprocess.PIPE
     ) as ffmpeg:
         try:
             while piece := ffmpeg.stdout.read(want):
-                yield np.frombuffer(piece[: len(piece) // 4 * 4], dtype="<f4")
+                samples = np.frombuffer(piece[: len(piece) // (4 * sides) * 4 * sides], dtype="<f4")
+                yield samples if sides == 1 else samples.reshape(-1, sides).T
         except BaseException:  # stopped early: don't wait for the rest of the match
             ffmpeg.kill()
             raise

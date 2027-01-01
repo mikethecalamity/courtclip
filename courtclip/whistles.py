@@ -40,6 +40,14 @@ def frames(samples):
     return Frames(peak * _BIN, at_peak / in_band, in_band / total, 10 * np.log10(total))
 
 
+def side(left, right, freq):
+    """How much louder a whistle at `freq` is on the left than on the right, dB. Minus: louder on the right."""
+    power = np.abs(np.fft.rfft(np.stack([left, right]) * np.hanning(len(left)), axis=1)) ** 2
+    near = np.abs(np.fft.rfftfreq(len(left), 1 / SR) - freq) < max(60, 2 * SR / len(left))
+    at_left, at_right = power[:, near].sum(axis=1) + 1e-12
+    return float(10 * np.log10(at_left / at_right))
+
+
 def find_whistles(freq, tone, band, level, low=3000, high=4500, min_tone=0.4, min_band=0.2, gap=0.1, shortest=0.2):
     """Runs of frames that sound like a whistle, joined when less than `gap` seconds apart.
 

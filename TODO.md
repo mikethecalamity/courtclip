@@ -12,12 +12,14 @@ Open work, in order. Delete an item when it's done; what was built goes in its t
 
 1. Run the app itself on the two measured matches and compare with `docs/spec/detection.md`, "What was measured".
 2. Pick the right end whistle when two follow a serve: today the later one often wins, and the rally comes out too long.
-3. Blooper flags (`docs/spec/detection.md`, "Bloopers").
-4. An Instagram frame to drag and resize on the clip, in place of the Crop and Zoom sliders (`docs/spec/clips.md`, "Wanted").
-5. Find the ball, then start and end a clip by when it's inside the frame (`docs/spec/clips.md`, "Wanted").
-6. Crop that follows the play, instead of one setting by hand. It needs the ball too.
-7. The website, and uploading to it by itself (`docs/spec/review.md`).
-8. Scheduled Instagram posts.
+3. Tell this court's ref from the next court's: see if the log's whistle sides separate them; if not, follow both games at once, or
+   read the ref's hand signals (`docs/spec/detection.md`, "Wanted, not built").
+4. Blooper flags (`docs/spec/detection.md`, "Bloopers").
+5. An Instagram frame to drag and resize on the clip, in place of the Crop and Zoom sliders (`docs/spec/clips.md`, "Wanted").
+6. Find the ball, then start and end a clip by when it's inside the frame (`docs/spec/clips.md`, "Wanted").
+7. Crop that follows the play, instead of one setting by hand. It needs the ball too.
+8. The website, and uploading to it by itself (`docs/spec/review.md`).
+9. Scheduled Instagram posts.
 
 ## Before writing more rally finding from scratch
 

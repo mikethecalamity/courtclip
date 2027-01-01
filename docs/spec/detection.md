@@ -60,12 +60,19 @@ Two real matches from the same gym, one on each court, with the numbers taken fr
 
 ## Not known yet
 
+- **Whether the side a whistle comes from tells the two courts apart.** In a stereo video, the other court's ref may be louder on
+  one side. It's in the log and decides nothing yet (Mike, Jan 1).
 - **Whether each of the top clips is a real rally.** Counts and one short stretch were checked, not the clips.
 - How it does at the other gym, and on the match with the three-hit rally. Three minutes of that match's sound were checked: the
   ref's whistles are there, long and loud, about 30 of them.
 - Whether "maybe two points" catches what it should: it hasn't been measured.
 - The measurements were made in a browser, on the same numbers the app works out from a downloaded file. The app's own reading of
   a real match hasn't been compared with them.
+
+## Wanted, not built
+
+- **Read the ref's hand signals** (Mike, Jan 1): two thumbs up is a replay, another signal ends a real point. A signal right after a
+  whistle would also show that the whistle was this court's. Only works if the camera sees the ref clearly: not checked.
 
 ## Bloopers
 

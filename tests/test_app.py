@@ -19,22 +19,54 @@ from courtclip.whistles import SR, Whistle
 from test_whistles import sound
 
 
+def playing(pieces):
+    """A stand-in for `media.sound`: the same pieces, in mono or the same on both sides."""
+    return lambda file, sides=1: (piece if sides == 1 else np.stack([piece, piece]) for piece in pieces)
+
+
 class Analyse(unittest.TestCase):
     def test_sound_read_in_pieces_gives_the_same_rallies_as_in_one(self):
         tones = [(t, 0.5, 3700) for t in (5, 12, 21.4, 25.4, 34.8, 52.8, 62.2, 69.2, 78.6, 83.6, 93, 102, 111.4, 115.4, 124.8, 135.8)]
         samples = sound(150, tones)
         pieces = [samples[i : i + SR * 7 + 13] for i in range(0, len(samples), SR * 7 + 13)]
         with mock.patch.object(media, "movement", return_value=None):
-            with mock.patch.object(media, "sound", return_value=(piece for piece in [samples])):
+            with mock.patch.object(media, "sound", playing([samples])):
                 whole, _ = app.analyse("match.mp4")
-            with mock.patch.object(media, "sound", return_value=(piece for piece in pieces)):
+            with mock.patch.object(media, "sound", playing(pieces)):
                 in_pieces, _ = app.analyse("match.mp4")
         self.assertEqual(len(whole), 8)
         self.assertEqual(whole, in_pieces)
 
+    def test_a_match_goes_on_without_sides(self):
+        samples = sound(30, [(5, 0.5, 3700), (12, 0.5, 3700)])
+
+        def broken(file, sides=1):
+            if sides == 2:
+                raise RuntimeError("Couldn't read the sound of that video")
+            return playing([samples])(file)
+
+        with mock.patch.object(media, "sound", broken), mock.patch.object(media, "movement", return_value=None):
+            rallies, _ = app.analyse("match.mp4")
+        self.assertEqual(len(rallies), 1)
+
     def test_no_sound(self):
-        with mock.patch.object(media, "sound", return_value=(piece for piece in [])):
+        with mock.patch.object(media, "sound", playing([])):
             self.assertEqual(app.analyse("match.mp4"), ([], None))
+
+
+    def test_sides_of_whistles_in_different_pieces(self):
+        left = sound(20, [(3, 0.5, 3700), (15, 0.5, 3700)])
+        right = sound(20, [(8, 0.5, 3700), (15, 0.5, 3700)])
+        whistles = [Whistle(t, t + 0.5, 3700.0, 20.0) for t in (3, 8, 15)]
+        pieces = np.split(np.stack([left, right]), 2, axis=1)
+        with mock.patch.object(media, "sound", lambda file, sides: (piece for piece in pieces)):
+            sides = app.whistle_sides("match.mp4", whistles)
+            self.assertEqual(len(app.whistle_sides("match.mp4", whistles, going=lambda: False)), 2)
+        for number in (0, 1):  # the whole whistle, its first moment
+            left, right, middle = (pair[number] for pair in sides)
+            self.assertGreater(left, 20)
+            self.assertLess(right, -20)
+            self.assertLess(abs(middle), 3)
 
 
 class Progress(unittest.TestCase):
@@ -57,7 +89,7 @@ class Progress(unittest.TestCase):
         for total in (60, None):
             with (
                 mock.patch.object(media, "length", return_value=total),
-                mock.patch.object(media, "sound", return_value=(piece for piece in one_minute)),
+                mock.patch.object(media, "sound", playing(one_minute)),
                 mock.patch.object(media, "movement", side_effect=lambda file, seen: [seen(60), None][1]),
             ):
                 app.analyse("match.mp4", lambda step, share=None: steps.append(share))
@@ -89,7 +121,7 @@ class Stop(unittest.TestCase):
 
         with (
             mock.patch.object(media, "length", return_value=150),
-            mock.patch.object(media, "sound", return_value=(piece for piece in np.split(samples, 15))),
+            mock.patch.object(media, "sound", playing(np.split(samples, 15))),
             mock.patch.object(media, "movement", movement),
         ):
             return app.analyse("match.mp4", say)

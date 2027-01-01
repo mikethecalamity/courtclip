@@ -24,7 +24,7 @@ import numpy as np
 
 from . import media, signin
 from .rallies import find_rallies, label, rank, signals
-from .whistles import HOP, SR, find_whistles, frames
+from .whistles import HOP, SR, find_whistles, frames, side
 
 HOME = Path.cwd()
 WORK, CLIPS, LOGS = HOME / "work", HOME / "clips", HOME / ".logs"
@@ -80,6 +80,24 @@ def log_match(whistles, movement, rallies):
     log.info("%d rallies found. The top %d:\n%s", len(rallies), len(top), "\n".join(top))
 
 
+def whistle_sides(file, whistles, going=lambda: True):
+    """Which side each whistle comes from, for the log: (all of it, its first 0.15 seconds, before the gym's echo), as
+    `side` gives them. Only as many as were reached when it ends early."""
+    found, start = [], 0
+    with closing(media.sound(file, sides=2)) as pieces:
+        for piece in pieces:
+            while len(found) < len(whistles) and (at := round(whistles[len(found)].start * SR) - start) < piece.shape[1]:
+                # shortcut: a whistle across two pieces is measured on the first part only, join them if sides decide rallies
+                whistle = whistles[len(found)]
+                left, right = piece[:, at : at + round((whistle.end - whistle.start) * SR)]
+                first = round(0.15 * SR)
+                found.append((side(left, right, whistle.freq), side(left[:first], right[:first], whistle.freq)))
+            start += piece.shape[1]
+            if len(found) == len(whistles) or not going():
+                break
+    return found
+
+
 def analyse(file, say=lambda step, share=None: None):
     """Every rally in a match, in order, and how many seconds of it were looked at: None for all of it."""
     parts, kept, heard = [], np.zeros(0, dtype=np.float32), 0
@@ -103,11 +121,23 @@ def analyse(file, say=lambda step, share=None: None):
     if not parts:
         log.info("No sound in this video")
         return [], None
-    say(STEPS[3])
     whistles = find_whistles(*(np.concatenate(column) for column in zip(*parts)))
-    # Logged before the long watch, so it's there if that goes wrong. Pitch and loudness tell another court's referee apart
+
+    def going():
+        say(STEPS[2], 1)
+        return until is not None or not enough.is_set()  # a press that already cut the listening short is used up
+
+    try:
+        sides = whistle_sides(file, whistles, going)
+    except RuntimeError as error:  # only for the log: the match goes on without
+        log.info("No sides: %s", error)
+        sides = []
+    # Logged before the long watch, so it's there if that goes wrong
     heard_at = [f"{clock(w.start)} {w.end - w.start:.1f}s {w.freq:.0f}Hz {w.level:.0f}dB" for w in whistles]
-    log.info("%d whistles heard. Time, length, pitch, loudness:\n%s", len(whistles), "\n".join(heard_at))
+    heard_at = [line + (f" {sides[i][0]:+.1f} {sides[i][1]:+.1f}" if i < len(sides) else "") for i, line in enumerate(heard_at)]
+    log.info("%d whistles heard. Time, length, pitch, loudness, then side in dB (+ left, - right, all 0 for a mono video): whole, first moment:\n%s",
+             len(whistles), "\n".join(heard_at))
+    say(STEPS[3])
 
     def seen(seconds):
         nonlocal until
