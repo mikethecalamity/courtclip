@@ -21,8 +21,8 @@ Two parts (Mike, Jan 1):
 ## The page (built)
 
 `run.bat` opens a page served by Mike's own computer (Windows; Mike, Jan 1). Paste a link to one YouTube video, and optionally the
-points played. When the match is done, the 30 longest rallies appear, longest first, each with a player and a **Pick this clip**
-box. **Export picked clips** saves them as vertical videos (`docs/spec/clips.md`).
+points played. When the match is done, the top 30 rallies appear in ranked order (`docs/spec/detection.md`, "Ranking"), each with a
+player and a **Pick this clip** box. **Export picked clips** saves them as vertical videos (`docs/spec/clips.md`).
 
 - One match at a time.
 - The page answers only to the same computer: another website open in the browser can't drive it.

@@ -2,7 +2,7 @@
 
 Cutting, cropping and posting. Part of the spec: start at `SPEC.md`.
 
-Code: `courtclip/media.py` (downloading, reading the sound, cutting)
+Code: `courtclip/media.py` (downloading, reading the sound, cutting), `courtclip/app.py` (padding, export), `courtclip/page.html` (Crop and Zoom)
 
 - **Clips to look at** are quick copies, from 2 seconds before the serve whistle to 2.5 seconds after the end whistle, kept in the
   `work` folder beside the app. A copy may start a moment early.

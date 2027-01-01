@@ -16,7 +16,7 @@ Code: `courtclip/whistles.py` (sound to whistles), `courtclip/rallies.py` (whist
 
 - **Everyone stands still for a serve.** In the seconds around a serve whistle the players freeze and wait; after the whistle that
   ends a point they don't. So the picture tells a serve whistle from an end whistle. It's read small (160 by 90, five times a
-  second), and only how much of it changes is kept.
+  second), and only how much of it changes is kept. With no picture, or a frozen one, whistles are named by their spacing alone.
 - Each signal is named "serve", "end" or "other" by the likeliest reading of the whole match: what the picture shows around it,
   and how far it is from the whistles before it. A rally is 2 to 60 seconds; the pause between points is at least 4 and usually
   about 7.
