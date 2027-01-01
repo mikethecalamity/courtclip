@@ -143,6 +143,22 @@ class Log(unittest.TestCase):
     def test_clock_rounds_up_to_the_minute(self):
         self.assertEqual([app.clock(s) for s in (59.96, 61.25, 3725)], ["1:00.0", "1:01.2", "62:05.0"])
 
+    def test_is_written_as_the_run_goes(self):
+        def analyse(file, say):
+            for share in (None, 0.05, 0.31, 0.35, 1, 1.2):
+                say(app.STEPS[3], share)
+            raise RuntimeError("something weird")
+
+        with (
+            mock.patch.dict(app.job, status="working", step="Starting"),
+            mock.patch.object(app, "fetch", return_value=(Path("match.mp4"), "Match")),
+            mock.patch.object(media, "length", return_value=90),
+            mock.patch.object(app, "analyse", analyse),
+            self.assertLogs("courtclip", "INFO") as logged,
+        ):
+            app.run("match.mp4", None)
+        self.assertEqual([r.getMessage() for r in logged.records][2:], ["Watching for the serves", "  30%", "  100%", "Failed"])
+
     def test_file_is_written_where_it_says(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(app, "LOGS", Path(folder) / ".logs"), mock.patch("builtins.print") as said:
             app.start_log()

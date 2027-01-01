@@ -34,8 +34,9 @@ mode (this look: Mike, Jan 1).
   or watching, the page says how much of the match was covered instead of comparing with the points played; while clips are being
   cut, it shows the ones already cut. It isn't offered during a download: half a download is no use.
 - Each run, of the page or `check`, writes a log in `.logs` beside `run.bat` and prints its path in the window, to paste into a chat
-  when a clip comes out wrong (Mike, Jan 1): versions, each step's time, every whistle signal with what it was taken for and how
-  still the players were, the top 30 rallies, exports and errors. Never the sign-in's cookies. Git ignores the folder, because logs
+  when a clip comes out wrong (Mike, Jan 1). It's written as the run goes, so a run that breaks still leaves one (Mike, Jan 1):
+  versions, every 10% of each step, every whistle with its pitch and loudness, what each was taken for and how still the players
+  were, the top 30 rallies, exports and errors. Never the sign-in's cookies. Git ignores the folder, because logs
   name real matches and this repository is public.
 - The page answers only to the same computer: another website open in the browser can't drive it.
 - A playlist or channel link is refused: it would download everything in it.

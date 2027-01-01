@@ -104,6 +104,10 @@ def analyse(file, say=lambda step, share=None: None):
         log.info("No sound in this video")
         return [], None
     say(STEPS[3])
+    whistles = find_whistles(*(np.concatenate(column) for column in zip(*parts)))
+    # Logged before the long watch, so it's there if that goes wrong. Pitch and loudness tell another court's referee apart
+    heard_at = [f"{clock(w.start)} {w.end - w.start:.1f}s {w.freq:.0f}Hz {w.level:.0f}dB" for w in whistles]
+    log.info("%d whistles heard. Time, length, pitch, loudness:\n%s", len(whistles), "\n".join(heard_at))
 
     def seen(seconds):
         nonlocal until
@@ -113,7 +117,6 @@ def analyse(file, say=lambda step, share=None: None):
         return until is not None and seconds >= until
 
     moved = media.movement(file, seen=seen)
-    whistles = find_whistles(*(np.concatenate(column) for column in zip(*parts)))
     if until is not None:
         log.info("Ended early: only the first %s", clock(until))
         whistles = [whistle for whistle in whistles if whistle.end <= until]
@@ -138,15 +141,23 @@ def name(file):
 
 
 def run(link, points, signed_in=False):
+    logged = 0  # tenths of this step
+
     def say(step, share=None):
+        nonlocal logged
+        share = None if share is None else min(1, round(share, 2))
         # share: how much of the step is done, 0 to 1. None when nobody can tell
         if stop.is_set():
             raise Stopped
         with lock:
             if step != job["step"]:
                 log.info(step)
+                logged = 0
                 enough.clear()
-            job.update(step=step, share=None if share is None else min(1, round(share, 2)))
+            if share and int(share * 10) > logged:
+                logged = int(share * 10)
+                log.info("  %d%%", logged * 10)
+            job.update(step=step, share=share)
 
     log.info("Match: %s, points played: %s, YouTube sign-in: %s", link if media.LINK.fullmatch(link) else Path(link).name, points, signed_in)
     try:
