@@ -1,4 +1,9 @@
+import json
+import tempfile
+import threading
 import unittest
+from http.client import HTTPConnection
+from pathlib import Path
 from unittest import mock
 
 import numpy as np
@@ -25,6 +30,27 @@ class Analyse(unittest.TestCase):
     def test_no_sound(self):
         with mock.patch.object(media, "sound", return_value=iter([])):
             self.assertEqual(app.analyse("match.mp4"), [])
+
+
+class Export(unittest.TestCase):
+    def test_crop_at_the_left_edge_stays_there(self):
+        server = app.Server(("127.0.0.1", 0), app.Handler)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        rally = {"id": "00010.mp4", "start": 10.0, "end": 20.0}
+        with (
+            tempfile.TemporaryDirectory() as clips,
+            mock.patch.object(app, "CLIPS", Path(clips)),
+            mock.patch.dict(app.job, file="match.mp4", rallies=[rally]),
+            mock.patch.object(media, "cut_vertical") as cut,
+        ):
+            page = HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+            self.addCleanup(page.close)
+            body = json.dumps({"ids": ["00010.mp4"], "center": 0, "zoom": 1.2})
+            page.request("POST", "/export", body, {"Host": f"127.0.0.1:{app.PORT}", "Content-Type": "application/json"})
+            self.assertEqual(page.getresponse().status, 200)
+        self.assertEqual(cut.call_args.args[-2:], (0, 1.2))
 
 
 class Links(unittest.TestCase):

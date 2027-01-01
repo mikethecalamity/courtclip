@@ -5,46 +5,81 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CourtClip</title>
 <style>
-  :root { color-scheme: dark light; --bg: #111418; --card: #1b2027; --text: #e8eaed; --dim: #9aa3ad; --accent: #4cc38a; --line: #2c333d; }
-  @media (prefers-color-scheme: light) { :root { --bg: #f5f6f8; --card: #fff; --text: #16191d; --dim: #5b6570; --accent: #13794a; --line: #d9dde2; } }
-  body { margin: 0; font: 16px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--text); }
-  main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 96px; }
-  h1 { font-size: 24px; margin: 0 0 16px; }
-  form, .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
-  label { display: block; font-size: 14px; color: var(--dim); margin-bottom: 4px; }
-  input[type=url], input[type=number] { font: inherit; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); width: 100%; box-sizing: border-box; }
-  .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; }
-  .row > div { flex: 1 1 220px; } .row > .small { flex: 0 1 150px; }
-  button { font: inherit; font-weight: 600; padding: 10px 18px; border-radius: 8px; border: 0; background: var(--accent); color: #fff; cursor: pointer; }
-  button:disabled { opacity: .5; cursor: default; }
-  #status { margin: 16px 0; min-height: 24px; } .error { color: #e5534b; }
-  #list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; padding: 0; list-style: none; }
-  video { width: 100%; border-radius: 8px; background: #000; aspect-ratio: 16/9; }
-  .meta { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; } .why { color: var(--dim); font-size: 14px; }
-  .pick { display: flex; gap: 8px; align-items: center; font-size: 16px; color: var(--text); margin: 8px 0 0; }
+  :root { color-scheme: dark light; --bg: #141415; --card: #19191b; --raised: #232325; --text: #ededed; --dim: #a1a1a6; --line: #ededed1f; --field: #76767c;
+    --accent: #4cc38a; --on-accent: #0c1f16; --error: #ff7b72; --tile: #000; }
+  @media (prefers-color-scheme: light) { :root { --bg: #fafafa; --card: #fff; --raised: #f4f4f5; --text: #171717; --dim: #525252; --line: #1717171f; --field: #85858b;
+    --accent: #13794a; --on-accent: #fff; --error: #b42318; --tile: #171717; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; font: 16px/24px system-ui, sans-serif; background: var(--bg); color: var(--text); font-variant-numeric: tabular-nums; }
+  main { flex: 1; width: 100%; max-width: 1440px; margin: 0 auto; padding: 24px; }
+  h1 { font-size: 18px; font-weight: 600; margin: 0 0 16px; }
+  h2 { font-size: 28px; line-height: 32px; font-weight: 500; margin: 0 0 8px; overflow-wrap: anywhere; }
+  label, dt, .when { font-size: 14px; line-height: 20px; color: var(--dim); }
+  form { display: grid; grid-template-columns: 1fr 200px auto; gap: 16px; align-items: end; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+  form label { display: block; margin-bottom: 4px; }
+  input[type=url], input[type=number] { font: inherit; width: 100%; height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--field); background: var(--bg); color: var(--text); }
+  input[type=range], input[type=checkbox] { accent-color: var(--accent); margin: 0; }
+  button { font: inherit; font-weight: 500; height: 44px; padding: 0 20px; border-radius: 8px; border: 0; background: var(--accent); color: var(--on-accent); cursor: pointer; transition: opacity 150ms; }
+  button:hover { opacity: .88; }
+  button:disabled { background: var(--raised); color: var(--dim); opacity: 1; cursor: default; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #result { display: flex; justify-content: space-between; align-items: center; gap: 24px; margin: 32px 0 24px; }
+  #status { margin: 0; color: var(--dim); } #status.error { color: var(--error); }
+  /* Numbers look like the flip scoreboard beside a court */
+  .tile { background: linear-gradient(#ffffff38, #ffffff38) center / 100% 1px no-repeat var(--tile); color: #fff; font-weight: 600; text-align: center; border-radius: 4px; }
+  #score { display: flex; gap: 16px; margin: 0; } #score[hidden], #score [hidden] { display: none; }
+  #score div { display: flex; flex-direction: column-reverse; gap: 4px; align-items: center; }
+  #score dt { white-space: nowrap; }
+  #score .tile { margin: 0; min-width: 96px; padding: 0 12px; font-size: 48px; line-height: 64px; border-radius: 8px; }
+  #list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .card:has(.pick :checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .view { position: relative; overflow: hidden; aspect-ratio: var(--shape, 1.7778); background: #000; }
+  video { display: block; width: 100%; height: 100%; }
+  /* What the export keeps: the same sums as cut_vertical in media.py */
+  .keep { --wide: calc(.5625 / var(--shape, 1.7778) / var(--zoom)); position: absolute; width: calc(100% * var(--wide)); height: calc(100% / var(--zoom));
+    left: calc(100% * (1 - var(--wide)) * var(--center)); top: calc(50% - 50% / var(--zoom)); border: 2px solid #4cc38a; box-shadow: 0 0 0 9999px #0000008c; pointer-events: none; display: none; }
+  .card:has(.pick :checked) .keep { display: block; }
+  .meta { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
+  .meta .tile { min-width: 56px; padding: 0 8px; font-size: 20px; line-height: 32px; }
+  .when { flex: 1; } .doubt { display: block; color: var(--text); font-weight: 500; }
+  .pick { display: flex; gap: 8px; align-items: center; min-height: 44px; padding-left: 12px; font-size: 16px; color: var(--text); cursor: pointer; }
   .pick input { width: 20px; height: 20px; }
-  #bar { position: fixed; left: 0; right: 0; bottom: 0; background: var(--card); border-top: 1px solid var(--line); padding: 12px 16px; }
-  #bar .row { max-width: 1100px; margin: 0 auto; }
+  #bar { position: sticky; bottom: 0; background: var(--card); border-top: 1px solid var(--line); }
+  #bar .row { display: flex; align-items: center; gap: 24px; max-width: 1440px; margin: 0 auto; padding: 12px 24px; }
+  .slide { flex: 0 1 240px; } .slide label { display: flex; justify-content: space-between; } .slide output { color: var(--text); }
+  .slide input { display: block; width: 100%; height: 24px; }
+  #exported { flex: 1; font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }
+  @media (max-width: 720px) {
+    main { padding: 16px; }
+    form { grid-template-columns: 1fr auto; } form > :first-child { grid-column: 1 / -1; }
+    #result { flex-direction: column; align-items: start; gap: 16px; margin: 24px 0 16px; }
+    #bar .row { flex-wrap: wrap; gap: 8px 16px; padding: 12px 16px; } .slide { flex: 1 1 120px; } #export, #exported { flex: 1 0 100%; } #exported:empty { display: none; }
+  }
 </style>
 </head>
 <body>
 <main>
   <h1>CourtClip</h1>
   <form id="form">
-    <div class="row">
-      <div><label for="link">YouTube link to a full match</label><input id="link" type="url" required placeholder="https://youtu.be/…"></div>
-      <div class="small"><label for="points">Points played (optional)</label><input id="points" type="number" min="1" max="999"></div>
-      <button id="go">Find rallies</button>
-    </div>
+    <div><label for="link">YouTube link to a full match</label><input id="link" type="url" required placeholder="https://youtu.be/…"></div>
+    <div><label for="points">Points played (optional)</label><input id="points" type="number" min="1" max="999"></div>
+    <button id="go">Find rallies</button>
   </form>
-  <p id="status" role="status" aria-live="polite"></p>
+  <section id="result">
+    <div><h2 id="title" hidden></h2><p id="status" role="status" aria-live="polite">The match’s longest rallies show up here, ready to pick</p></div>
+    <dl id="score" hidden>
+      <div><dt>Rallies found</dt><dd class="tile" id="found"></dd></div>
+      <div id="played"><dt>Points played</dt><dd class="tile" id="total"></dd></div>
+    </dl>
+  </section>
   <ul id="list"></ul>
 </main>
 <div id="bar" hidden>
   <div class="row">
-    <div class="small"><label for="center">Crop: left 0 – right 1</label><input id="center" type="number" min="0" max="1" step="0.05" value="0.5"></div>
-    <div class="small"><label for="zoom">Zoom: 1 – 3</label><input id="zoom" type="number" min="1" max="3" step="0.1" value="1.2"></div>
-    <button id="export" disabled>Export picked clips</button>
+    <div class="slide"><label for="center">Crop <output id="centerText" for="center"></output></label><input id="center" type="range" min="0" max="1" step="0.05" value="0.5"></div>
+    <div class="slide"><label for="zoom">Zoom <output id="zoomText" for="zoom"></output></label><input id="zoom" type="range" min="1" max="3" step="0.1" value="1.2"></div>
+    <button id="export" disabled>Export clips</button>
     <div id="exported" role="status" aria-live="polite"></div>
   </div>
 </div>
@@ -54,64 +89,95 @@ const post = (path, body) => fetch(path, { method: "POST", headers: { "Content-T
   .then(async (r) => ({ ok: r.ok, ...(await r.json()) }))
   .catch(() => ({ ok: false, error: "CourtClip isn't running. Start it again." }));
 const clock = (s) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
-let shown = "";
+let shown = "", listed = "", exporting = false;
+const picks = () => [...document.querySelectorAll("#list input:checked")].map((box) => box.value);
+function count() {
+  const n = picks().length;
+  $("export").disabled = exporting || !n;
+  $("export").textContent = n ? `Export ${n} clip${n === 1 ? "" : "s"}` : "Export clips";
+}
+function frame() {
+  const center = Number($("center").value), zoom = Number($("zoom").value), off = Math.round((center - 0.5) * 200);
+  $("list").style.setProperty("--center", center);
+  $("list").style.setProperty("--zoom", zoom);
+  $("centerText").textContent = off ? `${Math.abs(off)}% ${off < 0 ? "left" : "right"}` : "Middle";
+  $("zoomText").textContent = zoom.toFixed(1) + "×";
+  for (const id of ["center", "zoom"]) $(id).setAttribute("aria-valuetext", $(id + "Text").textContent);
+}
+function make(tag, className, text = "") {
+  return Object.assign(document.createElement(tag), { className, textContent: text });
+}
 function draw(state) {
-  const working = state.status === "working";
+  const now = JSON.stringify(state);
+  if (now === shown) return;
+  shown = now;
+  const working = state.status === "working", done = state.status === "done";
   $("go").disabled = working;
+  $("title").hidden = $("score").hidden = !done;
   const status = $("status");
-  if (state.status !== "idle") status.className = state.status === "error" ? "error" : "";
+  status.className = state.status === "error" ? "error" : "";
   if (working) status.textContent = state.step + "… A full match can take a while.";
   else if (state.status === "error") status.textContent = state.error;
-  else if (state.status === "done") {
-    let text = `${state.title}: ${state.found} rallies found`;
-    if (state.points) text += `, ${state.points} points played (${state.found - state.points >= 0 ? "+" : ""}${state.found - state.points})`;
-    status.textContent = text + `. The top ${state.rallies.length} are below, best first.`;
+  else if (done) {
+    $("title").textContent = state.title;
+    $("found").textContent = state.found;
+    $("total").textContent = state.points;
+    $("played").hidden = !state.points;
+    const extra = state.found - state.points;
+    let text = state.found ? `Top ${state.rallies.length}, longest first` : "No rallies found";
+    if (state.points) text += extra ? `. ${Math.abs(extra)} ${extra > 0 ? "more" : "fewer"} found than points played.` : ". One for every point played.";
+    status.textContent = text;
   }
   const key = JSON.stringify(state.rallies.map((r) => r.id)) + state.title;
-  if (key === shown) return;
-  shown = key;
+  if (key === listed) return;
+  listed = key;
   const list = $("list");
   list.textContent = "";
   state.rallies.forEach((rally, i) => {
-    const item = document.createElement("li");
-    item.className = "card";
-    const video = Object.assign(document.createElement("video"), { src: rally.clip, controls: true, preload: "metadata" });
-    const meta = document.createElement("div");
-    meta.className = "meta";
-    const title = document.createElement("strong");
-    title.textContent = `#${i + 1} · ${clock(rally.start)} · ${Math.round(rally.end - rally.start)}s`;
-    const why = document.createElement("span");
-    why.className = "why";
-    why.textContent = rally.why;
-    meta.append(title, why);
-    const pick = document.createElement("label");
-    pick.className = "pick";
-    const box = Object.assign(document.createElement("input"), { type: "checkbox", value: rally.id });
-    box.addEventListener("change", () => { $("export").disabled = !document.querySelector("#list input:checked"); });
-    pick.append(box, "Pick this clip");
-    item.append(video, meta, pick);
+    const item = make("li", "card"), view = make("div", "view"), meta = make("div", "meta");
+    const video = Object.assign(make("video", ""), { src: rally.clip, controls: true, preload: "metadata" });
+    video.addEventListener("loadedmetadata", () => { if (video.videoWidth && video.videoHeight) list.style.setProperty("--shape", video.videoWidth / video.videoHeight); });
+    view.append(video, make("div", "keep"));
+    const when = make("div", "when", `#${i + 1}, at ${clock(rally.start)}`);
+    if (rally.doubt) when.append(make("span", "doubt", "Maybe two points"));
+    const pick = make("label", "pick");
+    const box = Object.assign(make("input", ""), { type: "checkbox", value: rally.id, ariaLabel: `Pick clip ${i + 1}` });
+    box.addEventListener("change", count);
+    pick.append(box, "Pick");
+    meta.append(make("div", "tile", `${Math.round(rally.end - rally.start)}s`), when, pick);
+    item.append(view, meta);
     list.append(item);
   });
   $("bar").hidden = !state.rallies.length;
+  $("exported").textContent = "";
+  count();
 }
 async function poll() {
-  try { draw(await (await fetch("/state")).json()); } catch (e) { $("status").textContent = "CourtClip isn't running. Start it again."; }
+  const state = await fetch("/state").then((r) => r.json()).catch(() => null);
+  if (state) draw(state);
+  else { shown = ""; $("status").className = "error"; $("status").textContent = "CourtClip isn't running. Start it again."; }
   setTimeout(poll, 1500);
 }
 $("form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const points = parseInt($("points").value, 10);
   const answer = await post("/start", { link: $("link").value.trim(), points: points || null });
-  if (!answer.ok) { $("status").className = "error"; $("status").textContent = answer.error; }
+  if (answer.ok) shown = "";
+  else { $("status").className = "error"; $("status").textContent = answer.error; }
 });
 $("export").addEventListener("click", async () => {
-  const ids = [...document.querySelectorAll("#list input:checked")].map((box) => box.value);
-  $("export").disabled = true;
+  const ids = picks();
+  exporting = true;
+  count();
   $("exported").textContent = "Exporting…";
   const answer = await post("/export", { ids, center: parseFloat($("center").value), zoom: parseFloat($("zoom").value) });
   $("exported").textContent = answer.ok ? `${answer.count} saved in ${answer.folder}` : answer.error;
-  $("export").disabled = false;
+  exporting = false;
+  count();
 });
+$("center").addEventListener("input", frame);
+$("zoom").addEventListener("input", frame);
+frame();
 poll();
 </script>
 </body>

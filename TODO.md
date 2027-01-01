@@ -13,7 +13,7 @@ Open work, in order. Delete an item when it's done; what was built goes in its t
 1. Run the app itself on the two measured matches and compare with `docs/spec/detection.md`, "What was measured".
 2. Pick the right end whistle when two follow a serve: today the later one often wins, and the rally comes out too long.
 3. Blooper flags (`docs/spec/detection.md`, "Bloopers").
-4. Crop that follows the play, instead of numbers typed in.
+4. Crop that follows the play, instead of one setting by hand.
 5. The website, and uploading to it by itself (`docs/spec/review.md`).
 6. Scheduled Instagram posts.
 

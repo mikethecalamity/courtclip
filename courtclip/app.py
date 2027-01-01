@@ -68,7 +68,7 @@ def run(link, points):
             say(f"Cutting clip {place} of {len(top)}")
             name = f"{round(rally.start):05d}.mp4"
             media.cut(file, rally.start - LEAD, rally.end + TAIL, folder / name)
-            shown.append({"id": name, "clip": f"/clip/{file.stem}/{name}", "start": rally.start, "end": rally.end, "why": rally.why})
+            shown.append({"id": name, "clip": f"/clip/{file.stem}/{name}", "start": rally.start, "end": rally.end, "doubt": rally.doubt})
         with lock:
             job.update(status="done", step="", title=title, rallies=shown, found=len(rallies), points=points, file=str(file))
     except Exception as error:  # the page shows it: a thread's error would otherwise be lost
@@ -130,12 +130,12 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/export":
             with lock:
                 file, rallies = job.get("file"), {r["id"]: r for r in job["rallies"]}
-            picked = [rallies[i] for i in body.get("ids", []) if i in rallies]
+            picked = [rallies[i] for i in body.get("ids", []) if isinstance(i, str) and i in rallies]
             if not file or not picked:
                 return self.send(400, {"error": "Pick at least one clip"})
             try:
-                center, zoom = float(body.get("center") or 0.5), float(body.get("zoom") or 1)
-            except (TypeError, ValueError):
+                center, zoom = float(body.get("center", 0.5)), float(body.get("zoom", 1))
+            except (TypeError, ValueError, OverflowError):
                 return self.send(400, {"error": "Crop and zoom have to be numbers"})
             CLIPS.mkdir(exist_ok=True)
             try:
