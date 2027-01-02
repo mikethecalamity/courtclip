@@ -92,11 +92,11 @@ test("two answers are enough, and being handed a rally without answering isn't o
 });
 
 test("the more people disagree, the more often an answered rally comes first", { skip }, async (t) => {
-  await send([[10, 20], [30, 45], [50, 60], [70, 80]]);
+  await send([[10, 20], [30, 45], [50, 60], [70, 80], [90, 99]]);  // one stays unanswered to the end
   t.mock.method(Math, "random", () => 0.2);  // not under 1 in 20, under 1 in 4
   const once = await next(1);
   await call({ do: "answer", rater: person(1), rally: once.id, ends: "good" });
-  await next(6);  // handed it and said nothing: that isn't disagreeing
+  await rpc.pool.query("insert into answer (rally, rater) values ($1, $2)", [once.id, person(6)]);  // handed it and said nothing: that isn't disagreeing
   await rpc.pool.query("update answer set not_rally = true where rally = $1 and rater = $2", [once.id, person(1)]);
   const fresh = await next(2);
   assert.notEqual(fresh.id, once.id, "nobody has disagreed yet");
