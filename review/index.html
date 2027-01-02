@@ -78,7 +78,7 @@
     <dd><b>Mid-rally</b> if the ball is already in play</dd>
     <dt>End</dt>
     <dd><b>Good</b> if it stops just after the point is over</dd>
-    <dd><b>Cut off</b> if it stops before the point is over</dd>
+    <dd><b>Mid-rally</b> if it stops before the point is over</dd>
     <dd><b>Runs long</b> if it feels like it goes on long after the point is over</dd>
     <dt>Wrong clip</dt>
     <dd><b>Not a rally</b> if no point is played, like a warm-up or a timeout</dd>
@@ -185,7 +185,7 @@ $("back").addEventListener("click", async () => { await posts; if (at > 0) open(
 
 // Start and End take one answer each, and a second press takes it back; the rest are ticks
 for (const [legend, key, options] of [["Start", "starts", [["good", "Good"], ["early", "Too early"], ["late", "Mid-rally"]]],
-    ["End", "ends", [["good", "Good"], ["early", "Cut off"], ["late", "Runs long"]]],
+    ["End", "ends", [["good", "Good"], ["early", "Mid-rally"], ["late", "Runs long"]]],
     ["Wrong clip", "", [["not_rally", "Not a rally"], ["two_serves", "Two serves"]]], ["Worth posting", "", [["highlight", "Highlight"], ["blooper", "Blooper"]]]]) {
   const group = document.createElement("fieldset"), row = Object.assign(document.createElement("div"), { className: "row" });
   group.append(Object.assign(document.createElement("legend"), { textContent: legend }), row);
