@@ -76,6 +76,18 @@ mode (this look: Mike, Jan 1).
   others go on. A video file can't be sent: the site plays from YouTube.
 - The picture for a ref's box is asked for at a new address every time. The same address made the browser keep the
   last match's picture (Mike, Jan 2: the second match showed the first one's gym).
+- **Naming the ref's signals** (Mike, Jan 2). **Name the ref's signals** on the page shows, for one whistle at a time,
+  twelve small pictures of the ref: from half a second before the whistle to two and a half after, taking in four times
+  the box's width for an arm held out. Mike presses what the ref did: Serve, Point left, Point right, No signal, Can't
+  tell, or a name of his own (a double, a lift, a three-man attack), which becomes a button from then on. Whistles come
+  in an order that jumps around the match. Any downloaded match in `.work` that was run with its ref marked can be picked, and the one on the page: nothing
+  is pasted or downloaded again. A video file's match can only be named while it is the one on the page. The names are kept in `.work/<match>.signals.json` and the pictures in
+  `.work/<match>.signals/`; both stay on Mike's computer. `signals.bat` (`python -m courtclip signals`) opens this alone
+  in a second window, so it can be used while the first is running matches.
+- **What's on the site** lists the matches on the review site, each as a link to its video with its rallies and
+  answers, and **Take off the site** beside it (Mike, Jan 2: too many from one court, not enough from the other). A
+  match taken off isn't handed to anyone again. Its answers are kept and still come with the download, and sending the
+  match again puts it back.
 - **Get the site's answers** saves what people said there in `.work/review-answers.json`, by video and by rally start and
   end, to send with a log. Rallies people disagreed on are marked, and listed at the top as links under `recheck`, for
   Mike to judge himself (Mike, Jan 2). It also says how many people rated and how many rallies each, to see whether

@@ -57,6 +57,14 @@ def send(video, rallies):
     return ask(do="send", youtube=video, rallies=[[start, end] for start, end in rallies])["added"]
 
 
+def matches(hide=None):
+    """The matches on the site → [{youtube, gone, rallies, answers}]. `hide` takes one off first: nobody is handed it
+    again, its answers are kept, and sending it again puts it back."""
+    if hide:
+        ask(do="hide", youtube=hide)
+    return ask(do="matches")["matches"]
+
+
 def answers():
     """Everything people have said on the site → {video: [each answer, with its rally's start and end]}."""
     return {match["youtube"]: ask(do="answers", youtube=match["youtube"])["answers"] for match in ask(do="matches")["matches"]}

@@ -185,6 +185,20 @@ def still(file, at=0):
     return found.stdout
 
 
+def strip(file, at, box):
+    """What the ref did around a whistle `at` seconds in: twelve small pictures, from half a second before to two and a
+    half after, side by side in two rows, as a JPEG. `box` is the ref's; the pictures take in more, for an arm held out."""
+    left, top, width, height = box
+    wide, tall = min(1, width * 4), min(1, height * 2)
+    x, y = min(max(0, left + width / 2 - wide / 2), 1 - wide), min(max(0, top - height / 2), 1 - tall)
+    look = f"crop=iw*{wide:.4f}:ih*{tall:.4f}:iw*{x:.4f}:ih*{y:.4f},fps=4,scale=-2:180,tile=6x2"
+    command = [FFMPEG, "-v", "error", "-ss", f"{max(0, at - 0.5):.2f}", "-t", "3", "-i", str(file), "-frames:v", "1", "-vf", look, "-f", "mjpeg", "-"]
+    found = subprocess.run(command, capture_output=True, timeout=60)
+    if found.returncode or not found.stdout:  # also a whistle in the video's last moments: too few pictures to fill the rows
+        raise RuntimeError("Couldn't get pictures from that video")
+    return found.stdout
+
+
 def cut(file, start, end, out):
     """A quick copy of one stretch, for looking at. It may start a moment early, at the frame before `start` that can stand alone."""
     start = max(0, start)

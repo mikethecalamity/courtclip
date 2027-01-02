@@ -99,6 +99,13 @@ Two real matches from the same gym, one on each court, with the numbers taken fr
 - The count is touchy: the shortest whistle allowed (0.2 seconds) and the cost of leaving a whistle out were both set on these
   two matches.
 
+## The ref's signals (Mike, Jan 2)
+
+What the ref does with their arms tells whistles apart: a serve signal starts a rally, a point to one side ends it and
+says who won, and no signal at all means the whistle was probably the next court's. To learn them, Mike names what the
+ref did at a sample of whistles, on the page (`docs/spec/review.md`, "Naming the ref's signals"). Nothing uses the names
+yet: they are what a model will be made from.
+
 ## Not known yet
 
 - **Whether the whistle's own loudness or pitches tell the two courts apart.** Both are in the numbers file each run saves.

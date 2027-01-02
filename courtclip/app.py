@@ -16,7 +16,9 @@ import math
 import os
 import platform
 import queue
+import random
 import re
+import shutil
 import subprocess
 import threading
 import webbrowser
@@ -283,6 +285,65 @@ def move_old_work(old, new):
         old.rename(new)
     except OSError as error:
         print(f"Couldn't rename the {old.name} folder to {new.name}, so what's in it isn't used: {error}")
+
+
+# What Mike said the ref did at a whistle (docs/spec/detection.md, "The ref's signals"). His own names are added to these
+SIGNALS = ("Serve", "Point left", "Point right", "No signal", "Can't tell")
+
+
+def signals_file(file):
+    return WORK / f"{name(Path(file))}.signals.json"
+
+
+def read_signals(file, kept=None):
+    """{"whistle's time, to a tenth": what the ref did}"""
+    try:
+        said = json.loads((kept or signals_file(file)).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return said if isinstance(said, dict) else {}
+
+
+def signal_times(file):
+    """When this match's whistles were, from its last run, in an order that stays the same and jumps around the match:
+    the first ones named are then from all of it, not its first five minutes."""
+    try:
+        with np.load(WORK / f"{name(Path(file))}.numbers.npz") as kept:
+            times = [round(float(start), 1) for start in kept["whistles"][:, 0]]
+    except (OSError, ValueError, KeyError, IndexError, EOFError, zipfile.BadZipFile, zlib.error):  # the last three: being written by the other window
+        return []
+    times = list(dict.fromkeys(times))  # two in the same tenth of a second are one to name
+    random.Random(0).shuffle(times)
+    return times
+
+
+def signal_video(match):
+    """The video of a match in the .work folder, by the name its files there start with, or None. Any match that was
+    downloaded, and the one on the page now: no link has to be pasted again."""
+    if not re.fullmatch(r"[\w-]{1,80}", match):
+        return None
+    with lock:
+        now = job.get("file")
+    if now and name(Path(now)) == match:
+        return now
+    return str(WORK / f"{match}.mp4") if (WORK / f"{match}.mp4").is_file() else None
+
+
+def signal_matches():
+    """The matches whose whistles can be named: run at least once, with the ref marked."""
+    found = []
+    for numbers in sorted(WORK.glob("*.numbers.npz")):
+        file = signal_video(numbers.name[:-12])
+        if file and read_box(file):
+            found.append({"match": numbers.name[:-12]} | {key: value for key, value in next_signal(file).items() if key in ("named", "whistles")})
+    return found
+
+
+def next_signal(file):
+    """What the page needs for the next whistle nobody has named."""
+    times, said = signal_times(file), read_signals(file)
+    names = list(dict.fromkeys([*SIGNALS, *(says for kept in sorted(WORK.glob("*.signals.json")) for says in read_signals(None, kept).values() if isinstance(says, str))]))  # names used for any match
+    return {"at": next((at for at in times if f"{at:.1f}" not in said), None), "named": sum(f"{at:.1f}" in said for at in times), "whistles": len(times), "names": names[:40]}
 
 
 def labels_file(file):
@@ -574,6 +635,22 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, media.still(file, at), "image/jpeg") if file else self.send(404, {"error": "not found"})
             except (RuntimeError, OSError, subprocess.TimeoutExpired):
                 return self.send(404, {"error": "not found"})
+        signal = re.fullmatch(r"/signal\?([\w-]{1,80})&(\d{1,6}\.\d)", self.path)  # what a match's ref did at the whistle then
+        if signal:
+            if self.headers.get("Sec-Fetch-Site") not in (None, "same-origin", "none"):
+                return self.send(403, {"error": "local only"})
+            file = signal_video(signal[1])
+            box = file and read_box(file)
+            if not box or float(signal[2]) not in signal_times(file):
+                return self.send(404, {"error": "not found"})
+            try:
+                kept = WORK / f"{signal[1]}.signals" / f"{signal[2]}.jpg"  # kept: to send along when a model is made from them
+                if not kept.is_file():
+                    kept.parent.mkdir(parents=True, exist_ok=True)
+                    kept.write_bytes(media.strip(file, float(signal[2]), box))
+                return self.send(200, kept.read_bytes(), "image/jpeg")
+            except (RuntimeError, OSError, subprocess.TimeoutExpired):
+                return self.send(404, {"error": "not found"})
         clip = re.fullmatch(r"/clip/([\w-]{1,80})/(\d{5}\.mp4)", self.path)
         if clip and (WORK / clip[1] / clip[2]).is_file():
             whole = (WORK / clip[1] / clip[2]).read_bytes()
@@ -625,6 +702,17 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 threading.Thread(target=run, args=(link, points, body.get("signin") is True, start, end), daemon=True).start()
             return self.send(200, {})
+        if self.path == "/site":  # the matches on the review site; with `hide`, one is taken off it first
+            hide = body.get("hide")
+            if hide is not None and not (isinstance(hide, str) and re.fullmatch(r"[\w-]{11}", hide)):
+                return self.send(400, {"error": "That isn't a YouTube video"})
+            try:
+                found = site.matches(hide)
+            except (ValueError, RuntimeError, OSError, LookupError, TypeError) as error:
+                return self.send(400, {"error": str(error)[:300] or "The review site's answer couldn't be read"})
+            if hide:
+                log.info("Review site: %s taken off", hide)
+            return self.send(200, {"matches": found})
         if self.path == "/answers":  # what people said on the review site, kept beside the matches to send with a log
             try:
                 said = site.answers()
@@ -679,9 +767,28 @@ class Handler(BaseHTTPRequestHandler):
                 except OSError as error:
                     return self.send(500, {"error": f"Couldn't save the box: {error}"[:300]})
                 job["ref"] = box
+                shutil.rmtree(WORK / f"{name(Path(file))}.signals", ignore_errors=True)  # the ref's pictures were cut around the old box
             answered.set()
             log.info("Ref's box: %s", " ".join(f"{share:.3f}" for share in box) if box else "none, no ref in the picture")
             return self.send(200, {})
+        if self.path == "/signal":  # no match: which matches can be named. With `at` and `says`: names one whistle
+            if "match" not in body:
+                return self.send(200, {"matches": signal_matches()})
+            file = signal_video(body["match"]) if isinstance(body["match"], str) else None
+            if not file or not read_box(file):
+                return self.send(400, {"error": "That match hasn't been run with its ref marked"})
+            if "at" in body:
+                at, says = body.get("at"), body.get("says")
+                if not isinstance(says, str) or not re.fullmatch(r"[\w][\w '-]{0,29}", says) or at not in signal_times(file):
+                    return self.send(400, {"error": "A name is up to 30 letters, numbers and spaces"})
+                try:
+                    with lock:
+                        kept = signals_file(file)
+                        kept.with_suffix(".new").write_text(json.dumps(read_signals(file) | {f"{at:.1f}": says}, indent=1), encoding="utf-8")
+                        os.replace(kept.with_suffix(".new"), kept)  # all of it or none: a crash can't leave half a file
+                except OSError as error:
+                    return self.send(500, {"error": f"Couldn't save it: {error}"[:300]})
+            return self.send(200, next_signal(file))
         if self.path == "/label":
             with lock:
                 file, new = job.get("file"), {key: body[key] for key in (*PARTS, *KINDS) if key in body}
@@ -759,7 +866,12 @@ def main():
     checker = sub.add_parser("check", help="count the rallies in a match and compare with the points played")
     checker.add_argument("source", help="a YouTube link, or a video file on this computer")
     checker.add_argument("--points", type=int, help="points played in the match: both teams' scores in every set, added up")
+    sub.add_parser("signals", help="a second window, only for naming the ref's signals, that can be open while matches are run")
     args = parser.parse_args()
+    global PORT
+    page = ""
+    if args.command == "signals":
+        PORT, page = PORT + 1, "#signals"
     if args.command == "check":
         start_log()
         return check(args.source, args.points)
@@ -770,7 +882,7 @@ def main():
     move_old_work(HOME / "work", WORK)
     print(f"CourtClip {running()} is open at http://127.0.0.1:{PORT}  (Ctrl+C here to stop)")
     start_log()
-    webbrowser.open(f"http://127.0.0.1:{PORT}")
+    webbrowser.open(f"http://127.0.0.1:{PORT}/{page}")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

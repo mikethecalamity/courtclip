@@ -197,6 +197,17 @@ class Page(unittest.TestCase):
                 threading.Event().wait(0.02)
         started.assert_called_once_with(["https://youtu.be/aaaaaaaaaaa?t=30", TWO], True)  # one video once, however its link is written
 
+    def test_the_sites_matches_are_listed_and_one_can_be_taken_off(self):
+        on = [{"youtube": "aaaaaaaaaaa", "gone": False, "rallies": 2, "answers": 1}]
+        with mock.patch.object(site, "matches", return_value=on) as matches:
+            self.assertEqual(self.ask("/site", {}), (200, {"matches": on}))
+            self.assertEqual(self.ask("/site", {"hide": "aaaaaaaaaaa"})[0], 200)
+            self.assertEqual((self.ask("/site", {"hide": "../x"})[0], self.ask("/site", {"hide": 5})[0]), (400, 400))
+        self.assertEqual([call.args for call in matches.call_args_list], [(None,), ("aaaaaaaaaaa",)])
+        with mock.patch.object(site, "ask", side_effect=[{"hidden": True}, {"matches": on}]) as asked:
+            self.assertEqual(site.matches("aaaaaaaaaaa"), on)
+        self.assertEqual(asked.call_args_list[0].kwargs, {"do": "hide", "youtube": "aaaaaaaaaaa"})
+
     def test_the_sites_answers_are_kept_beside_the_matches(self):
         said = {"aaaaaaaaaaa": [{"start": 10, "end": 20, "rater": "someone", "ends": "late", "disagreed": True, "at": "2027-01-02T15:04:00.000Z"},
                                 {"start": 10, "end": 20, "rater": "other", "ends": "good", "disagreed": True, "at": "2027-01-02T16:00:00.000Z"},
