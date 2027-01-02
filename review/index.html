@@ -32,6 +32,14 @@
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   #moves { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; }
   #next { font-size: 16px; font-weight: 500; border: 0; background: var(--accent); color: var(--on-accent); }
+  dialog { width: calc(100% - 32px); max-width: 480px; max-height: calc(100% - 32px); padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); }
+  dialog::backdrop { background: #000a; }
+  dialog h2 { font-size: 18px; font-weight: 600; margin: 0 0 4px; } dialog p { margin: 0 0 16px; }
+  dl { margin: 0 0 16px; } dt { margin-top: 12px; } dd { margin: 0; }
+  dd b { font-weight: 500; color: var(--text); }
+  dialog label { display: flex; align-items: center; gap: 8px; min-height: 44px; } dialog input { width: 20px; height: 20px; accent-color: var(--accent); }
+  #start { width: 100%; font-size: 16px; font-weight: 500; border: 0; background: var(--accent); color: var(--on-accent); }
+  #how { min-height: 0; padding: 0; border: 0; color: var(--dim); text-decoration: underline; }
   @media (min-width: 721px) {
     .judges { grid-template: "start wrong" "end post" / 3fr 2fr; column-gap: 24px; }
     fieldset:nth-child(n+3) { padding-left: 24px; border-left: 1px solid var(--line); }
@@ -40,7 +48,7 @@
 </head>
 <body>
 <main>
-  <header><h1>CourtClip Review</h1><span id="count" class="small"></span></header>
+  <header><h1>CourtClip Review</h1><span><span id="count" class="small"></span> <button id="how">How it works</button></span></header>
   <p id="note" role="status">One moment</p>
   <div id="rating" hidden>
     <div id="clip"><div id="player"></div></div>
@@ -48,6 +56,30 @@
     <div id="moves"><button id="again">Replay</button><button id="next">Next rally</button></div>
   </div>
 </main>
+<dialog id="help" aria-labelledby="helptitle">
+  <h2 id="helptitle">How it works</h2>
+  <p class="small">You get one rally at a time. Watch it, press what fits, then Next rally. Press a button again to take it back</p>
+  <dl class="small">
+    <dt>Start</dt>
+    <dd><b>Good</b> if it starts a few seconds before the serve</dd>
+    <dd><b>Too early</b> if you wait about 10 seconds or more for the serve</dd>
+    <dd><b>Mid-rally</b> if the ball is already in play</dd>
+    <dt>End</dt>
+    <dd><b>Good</b> if it stops just after the point is over</dd>
+    <dd><b>Cut off</b> if it stops before the point is over</dd>
+    <dd><b>Runs long</b> if it keeps going after the point is over</dd>
+    <dt>Wrong clip</dt>
+    <dd><b>Not a rally</b> if no point is played, like a warm-up or a timeout</dd>
+    <dd><b>Two serves</b> if there's more than one point in it</dd>
+    <dt>Worth posting</dt>
+    <dd><b>Highlight</b> for a great play</dd>
+    <dd><b>Blooper</b> for a funny mistake</dd>
+  </dl>
+  <form method="dialog">
+    <label><input id="seen" type="checkbox"> Don't show this again</label>
+    <button id="start">Got it</button>
+  </form>
+</dialog>
 <script>
 const $ = (id) => document.getElementById(id);
 const LEAD = 2.0, TAIL = 2.5;  // seconds shown before the serve and after the point: the app's own (courtclip/app.py)
@@ -139,7 +171,17 @@ function onYouTubeIframeAPIReady() {
     events: { onReady() { loaded = true; if (rally) play(); }, onError: broken, onStateChange: ended } });
 }
 
-if (localStorage.getItem("key")) next(); else say("Open this page from the link you were sent.", true);
+// The first clip waits for the explanation to be closed, so it doesn't play behind it
+let started = false;
+$("seen").checked = !!localStorage.getItem("seen");
+$("how").addEventListener("click", () => $("help").showModal());
+$("help").addEventListener("close", () => {
+  if ($("seen").checked) localStorage.setItem("seen", "1"); else localStorage.removeItem("seen");
+  if (!started) { started = true; next(); }
+});
+if (!localStorage.getItem("key")) say("Open this page from the link you were sent.", true);
+else if (localStorage.getItem("seen")) { started = true; next(); }
+else { say(""); $("help").showModal(); }
 </script>
 <script src="https://www.youtube.com/iframe_api"></script>
 </body>
