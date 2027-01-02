@@ -35,7 +35,8 @@ mode (this look: Mike, Jan 1).
 - Each run also saves the numbers the rallies were worked out from, in `work`, to send with the log: every whistle with its
   loudness, side and pitches, how much the picture moved, and how loud the gym was 5 times a second. Numbers only: no sound and
   no picture (Mike, Jan 2).
-- The graphics card reads the video for the watching, when it can (Mike, Jan 2). If it gives up partway, the processor does it.
+- The graphics card reads the video for the watching, when it can (Mike, Jan 2). If it gives up partway, the processor does it. The log
+  says which of the two read it.
 - Under each clip a person can say whether it's right: **Good**, **Too long**, **Too short** or **Not a rally**, and tick
   **Highlight** or **Blooper** (Mike, Jan 2: to teach a model). What was said is kept beside the match in `work`, as the stretch's
   times and what was chosen, and shows again the next time that stretch comes up as a clip. It's in the log too.

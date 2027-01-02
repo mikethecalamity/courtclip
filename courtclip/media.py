@@ -1,7 +1,9 @@
 """Getting a match onto this computer, reading its sound, and cutting clips. Everything that touches files or other programs."""
 import io
+import logging
 import re
 import subprocess
+import tempfile
 from pathlib import Path
 
 import imageio_ffmpeg
@@ -118,8 +120,10 @@ def movement(file, each=0.2, seen=lambda seconds: False, start=0, end=None, card
     times, moved, before, ended = [], [], None, False
     grey = f"fps={1 / each:g},scale={width}:{height},format=gray"
     # The graphics card reads the video if it can: ffmpeg goes back to the processor by itself if the card can't start
-    command = [FFMPEG, "-v", "fatal", *(["-hwaccel", "auto"] if card else []), *_stretch(start, end), "-i", str(file), "-an", "-vf", grey, "-f", "rawvideo", "-"]
-    with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as ffmpeg:
+    command = [FFMPEG, "-v", "info", "-nostats", *(["-hwaccel", "auto"] if card else []), *_stretch(start, end), "-i", str(file), "-an", "-vf", grey, "-f", "rawvideo", "-"]
+    # What ffmpeg says tells who read the video. It goes to a file, not a pipe: nobody reads it until the end, and a full pipe
+    # would stop ffmpeg
+    with tempfile.TemporaryFile() as told, subprocess.Popen(command, stdout=subprocess.PIPE, stderr=told) as ffmpeg:
         try:
             while not ended:
                 raw = ffmpeg.stdout.read(width * height)
@@ -137,11 +141,19 @@ def movement(file, each=0.2, seen=lambda seconds: False, start=0, end=None, card
             raise
         if ended:
             ffmpeg.kill()
+        ffmpeg.wait()  # all of what it says is in the file only now
+        told.seek(0)
+        said = told.read(1_000_000).decode(errors="replace")  # the start is enough: a damaged video can fill pages
+    using = re.search(r"Using auto hwaccel type (\w+)", said)
+    log, gave_up = logging.getLogger("courtclip"), "Failed setup for format" in said or "No device available" in said
     if ffmpeg.returncode and not ended:
         if card:  # the card gave up partway: watch it again the slow way
+            log.info("Couldn't read the picture with the graphics card, trying the processor")
             return movement(file, each, seen, start, end, card=False)
         if times:
             raise RuntimeError("Couldn't read the picture of that video")
+    if times:
+        log.info("Picture read by the %s", f"graphics card ({using[1]})" if using and not gave_up else "processor")
     return (times, moved) if times else None  # no picture at all: whistles alone will have to do
 
 

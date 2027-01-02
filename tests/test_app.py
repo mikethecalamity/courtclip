@@ -133,15 +133,27 @@ class Watching(unittest.TestCase):
             def __init__(self, command, **how):
                 asked.append(command)
                 card = "-hwaccel" in command and command.index("-hwaccel") < command.index("-i")
-                self.stdout = mock.Mock(read=mock.Mock(side_effect=(frames[:2] if card else frames) + [b""]))
-                self.returncode = 1 if card else 0
+                self.stdout = mock.Mock(read=mock.Mock(side_effect=(frames[:2] if card and not says else frames) + [b""]))
+                self.returncode = 1 if card and not says else 0
+                how["stderr"].write(says)
 
+            wait = lambda self: None
             __enter__ = lambda self: self
             __exit__ = lambda self, *error: None
 
+        says = b""
         with mock.patch("subprocess.Popen", Ffmpeg):
-            times, moved = media.movement("match.mp4", start=60)
-        self.assertEqual((len(asked), [round(at, 1) for at in times], moved), (2, [60.2, 60.4, 60.6], [1.0, 1.0, 1.0]))
+            with self.assertLogs("courtclip") as logged:
+                times, moved = media.movement("match.mp4", start=60)
+        self.assertEqual([line.split(":", 2)[2] for line in logged.output],
+                         ["Couldn't read the picture with the graphics card, trying the processor", "Picture read by the processor"])
+        self.assertEqual(len(asked), 2)
+        for says, who in ((b"[dec:h264] Using auto hwaccel type d3d11va with new default device.", "graphics card (d3d11va)"),
+                          (b"Using auto hwaccel type d3d11va with new default device.\nFailed setup for format d3d11: hwaccel", "processor")):
+            with mock.patch("subprocess.Popen", Ffmpeg), self.assertLogs("courtclip") as logged:
+                media.movement("match.mp4")
+            self.assertEqual(logged.output, [f"INFO:courtclip:Picture read by the {who}"])
+        self.assertEqual(([round(at, 1) for at in times], moved), ([60.2, 60.4, 60.6], [1.0, 1.0, 1.0]))
 
 
 class Progress(unittest.TestCase):
