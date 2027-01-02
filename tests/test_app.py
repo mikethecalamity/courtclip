@@ -124,6 +124,26 @@ class Analyse(unittest.TestCase):
             self.assertLess(abs(middle), 3)
 
 
+class Watching(unittest.TestCase):
+    def test_goes_on_without_the_graphics_card_when_it_gives_up(self):
+        frames = [bytes([shade]) * (160 * 90) for shade in (0, 200, 0, 200)]
+        asked = []
+
+        class Ffmpeg:
+            def __init__(self, command, **how):
+                asked.append(command)
+                card = "-hwaccel" in command and command.index("-hwaccel") < command.index("-i")
+                self.stdout = mock.Mock(read=mock.Mock(side_effect=(frames[:2] if card else frames) + [b""]))
+                self.returncode = 1 if card else 0
+
+            __enter__ = lambda self: self
+            __exit__ = lambda self, *error: None
+
+        with mock.patch("subprocess.Popen", Ffmpeg):
+            times, moved = media.movement("match.mp4", start=60)
+        self.assertEqual((len(asked), [round(at, 1) for at in times], moved), (2, [60.2, 60.4, 60.6], [1.0, 1.0, 1.0]))
+
+
 class Progress(unittest.TestCase):
     def test_download_counts_picture_and_sound_apart(self):
         steps = []

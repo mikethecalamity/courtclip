@@ -4,6 +4,8 @@ Cutting, cropping and posting. Part of the spec: start at `SPEC.md`.
 
 Code: `courtclip/media.py` (downloading, reading the sound, cutting), `courtclip/app.py` (padding, export), `courtclip/page.html` (Crop and Zoom)
 
+- **Downloads prefer H.264 video**, up to 1080p (Mike, Jan 2, for speed): graphics cards from before 2020 can't read the newer AV1,
+  and a processor reads it slowly. If YouTube has no H.264, whatever MP4 it has is taken.
 - **Clips to look at** are quick copies, from 2 seconds before the serve whistle to 2.5 seconds after the end whistle, kept in the
   `work` folder beside the app. A copy may start a moment early.
 - **Picked rallies become vertical clips** (1080 by 1920), zoomed in a little on the action (Mike, Jan 1), saved in the `clips`

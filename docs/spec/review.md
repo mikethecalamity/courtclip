@@ -34,6 +34,7 @@ mode (this look: Mike, Jan 1).
   anything that makes it faster).
 - Each run also saves the numbers the rallies were worked out from, in `work`, to send with the log: every whistle with its
   loudness, side and pitches, and how much the picture moved. Numbers only: no sound and no picture (Mike, Jan 2).
+- The graphics card reads the video for the watching, when it can (Mike, Jan 2). If it gives up partway, the processor does it.
 - One match at a time.
 - While a match is worked on, the page shows a progress bar for each step (Mike, Jan 1): downloading the video and the sound,
   listening for whistles, watching for the serves, and cutting the clips. A video file skips the downloads.

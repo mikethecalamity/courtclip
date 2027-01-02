@@ -40,7 +40,8 @@ def download(link, folder, cookies=None, say=lambda step, share=None: None):
     folder.mkdir(parents=True, exist_ok=True)
     options = {
         "progress_hooks": [progress],
-        "format": "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[ext=mp4]/b",
+        # H.264 when YouTube has it: graphics cards from before 2020 can't read the newer AV1, and a processor reads it slowly
+        "format": "bv*[height<=1080][vcodec^=avc1]+ba[ext=m4a]/bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[ext=mp4]/b",
         "outtmpl": str(folder / "%(id)s.%(ext)s"),
         "merge_output_format": "mp4",
         "ffmpeg_location": FFMPEG,
@@ -105,7 +106,7 @@ def sound(file, seconds=60, sides=1, start=0, end=None):
         raise RuntimeError("Couldn't read the sound of that video")
 
 
-def movement(file, each=0.2, seen=lambda seconds: False, start=0, end=None):
+def movement(file, each=0.2, seen=lambda seconds: False, start=0, end=None, card=True):
     """How much of the picture changes, five times a second: (times, share of the court's part of the picture that moved),
     or None for a file with no picture.
 
@@ -116,7 +117,8 @@ def movement(file, each=0.2, seen=lambda seconds: False, start=0, end=None):
     width, height = 160, 90
     times, moved, before, ended = [], [], None, False
     grey = f"fps={1 / each:g},scale={width}:{height},format=gray"
-    command = [FFMPEG, "-v", "fatal", *_stretch(start, end), "-i", str(file), "-an", "-vf", grey, "-f", "rawvideo", "-"]
+    # The graphics card reads the video if it can: ffmpeg goes back to the processor by itself if the card can't start
+    command = [FFMPEG, "-v", "fatal", *(["-hwaccel", "auto"] if card else []), *_stretch(start, end), "-i", str(file), "-an", "-vf", grey, "-f", "rawvideo", "-"]
     with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as ffmpeg:
         try:
             while not ended:
@@ -135,8 +137,11 @@ def movement(file, each=0.2, seen=lambda seconds: False, start=0, end=None):
             raise
         if ended:
             ffmpeg.kill()
-    if ffmpeg.returncode and times and not ended:
-        raise RuntimeError("Couldn't read the picture of that video")
+    if ffmpeg.returncode and not ended:
+        if card:  # the card gave up partway: watch it again the slow way
+            return movement(file, each, seen, start, end, card=False)
+        if times:
+            raise RuntimeError("Couldn't read the picture of that video")
     return (times, moved) if times else None  # no picture at all: whistles alone will have to do
 
 
