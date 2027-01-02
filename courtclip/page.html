@@ -57,8 +57,8 @@
   .meta { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
   .meta .tile { min-width: 56px; padding: 0 8px; font-size: 20px; line-height: 32px; }
   .when { flex: 1; } .doubt { display: block; color: var(--text); font-weight: 500; }
-  .judge { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0 16px 16px; border: 0; }
-  .judge legend { padding: 0; margin-bottom: 8px; font-size: 14px; }
+  .judge { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 0 16px 12px; border: 0; }
+  .judge legend { float: left; width: 44px; padding: 0; font-size: 14px; color: var(--dim); }
   .judge label { display: flex; align-items: center; min-height: 36px; padding: 0 12px; border: 1px solid var(--field); border-radius: 8px; color: var(--text); cursor: pointer; }
   .judge input { position: absolute; opacity: 0; }
   .judge label:has(:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
@@ -211,31 +211,35 @@ function draw(state) {
     box.addEventListener("change", count);
     pick.append(box, "Pick");
     meta.append(make("div", "tile", `${Math.round(rally.end - rally.start)}s`), when, pick);
-    const judge = make("fieldset", "judge");
-    judge.append(make("legend", "", "Is this clip right?"));
-    for (const [value, text] of [["good", "Good"], ["late", "Starts late"], ["long", "Too long"], ["short", "Too short"], ["not", "Not a rally"]]) {
-      const option = make("label", "");
-      const radio = Object.assign(make("input", ""), { type: "radio", name: "judge" + i, value, checked: rally.label === value });
-      radio.addEventListener("change", async () => {
-        const answer = await post("/label", { id: rally.id, label: value });
-        if (answer.ok) rally.label = value;
-        else { for (const other of judge.querySelectorAll("input")) other.checked = other.value === rally.label; $("exported").textContent = answer.error; }
-      });
-      const takeBack = async () => {  // a second click, or Delete, takes the answer back
-        if (rally.label !== value) return;
-        radio.checked = false;
-        const answer = await post("/label", { id: rally.id, label: null });
-        if (answer.ok) rally.label = null;
-        else { radio.checked = true; $("exported").textContent = answer.error; }
-      };
-      radio.addEventListener("click", takeBack);
-      radio.addEventListener("keydown", (event) => { if (event.key === "Delete" || event.key === "Backspace") takeBack(); });
-      option.append(radio, text);
-      judge.append(option);
+    const said = [];
+    for (const [part, legend] of [["starts", "Start"], ["ends", "End"]]) {
+      const judge = make("fieldset", "judge");
+      judge.append(make("legend", "", legend));
+      for (const [value, text] of [["good", "Good"], ["early", "Early"], ["late", "Late"]]) {
+        const option = make("label", "");
+        const radio = Object.assign(make("input", ""), { type: "radio", name: part + i, value, checked: rally[part] === value });
+        // One at a time for each clip, so the page ends on the answer that was kept last
+        const say = (now) => rally.saying = (rally.saying || Promise.resolve()).then(async () => {
+          const answer = await post("/label", { id: rally.id, [part]: now });
+          if (answer.ok) rally[part] = now;
+          else $("exported").textContent = answer.error;
+          for (const other of judge.querySelectorAll("input")) other.checked = other.value === rally[part];
+        });
+        radio.addEventListener("change", () => say(value));
+        // A second click, or Delete, takes the answer back. Only a real click: the arrow keys send a click of their own
+        let chosen = false;
+        option.addEventListener("pointerdown", () => { chosen = radio.checked; });
+        option.addEventListener("pointerleave", () => { chosen = false; });
+        radio.addEventListener("click", () => { if (chosen && rally[part] === value) say(null); chosen = false; });
+        radio.addEventListener("keydown", (event) => { if ((event.key === "Delete" || event.key === "Backspace") && rally[part] === value) say(null); });
+        option.append(radio, text);
+        judge.append(option);
+      }
+      said.push(judge);
     }
     const kind = make("fieldset", "judge");
-    kind.append(make("legend", "", "Worth posting as"));
-    for (const [key, text] of [["highlight", "Highlight"], ["blooper", "Blooper"]]) {
+    kind.append(make("legend", "", "Also"));
+    for (const [key, text] of [["not_rally", "Not a rally"], ["highlight", "Highlight"], ["blooper", "Blooper"]]) {
       const option = make("label", "");
       const box = Object.assign(make("input", ""), { type: "checkbox", checked: !!rally[key] });
       box.addEventListener("change", async () => {
@@ -245,7 +249,7 @@ function draw(state) {
       option.append(box, text);
       kind.append(option);
     }
-    item.append(view, meta, judge, kind);
+    item.append(view, meta, ...said, kind);
     list.append(item);
   });
   sort();

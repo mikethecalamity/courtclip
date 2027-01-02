@@ -7,7 +7,8 @@ Code: `courtclip/media.py` (downloading, reading the sound, cutting), `courtclip
 - **Downloads prefer H.264 video**, up to 1080p (Mike, Jan 2, for speed): graphics cards from before 2020 can't read the newer AV1,
   and a processor reads it slowly. If YouTube has no H.264, whatever MP4 it has is taken.
 - **Clips to look at** are quick copies, from 2 seconds before the serve whistle to 2.5 seconds after the end whistle, kept in the
-  `work` folder beside the app. A copy may start a moment early.
+  `.work` folder beside the app (Mike, Jan 2: was `work`; an old one is renamed when CourtClip opens). A copy may start a moment
+  early.
 - **Picked rallies become vertical clips** (1080 by 1920), zoomed in a little on the action (Mike, Jan 1), saved in the `clips`
   folder beside the app. The **Crop** slider moves the cut left or right, and the **Zoom** slider goes from 1 to 3: one setting for
   all picked clips. It's set by hand for now: the app doesn't follow the ball.

@@ -29,7 +29,7 @@ from .rallies import find_rallies, label, rank, signals
 from .whistles import HOP, SR, Frames, find_whistles, frames, side, spectrum
 
 HOME = Path.cwd()
-WORK, CLIPS, LOGS = HOME / "work", HOME / "clips", HOME / ".logs"
+WORK, CLIPS, LOGS = HOME / ".work", HOME / "clips", HOME / ".logs"
 PORT = 8765
 SHOWN = 30  # rallies cut for the page
 LEAD, TAIL = 2.0, 2.5  # seconds kept before the serve whistle and after the last one
@@ -39,8 +39,11 @@ PAGE = (Path(__file__).parent / "page.html").read_bytes()
 STEPS = ("Downloading the video", "Downloading the sound", "Listening for whistles", "Watching for the serves", "Cutting the clips")
 
 # What a person can say about a clip: what a model learns from
-LABELS = ("good", "late", "long", "short", "not")
-KINDS = ("highlight", "blooper")  # ticked or not, beside the label
+PARTS = {"starts": ("good", "early", "late"), "ends": ("good", "early", "late")}  # one answer each, or None
+KINDS = ("not_rally", "highlight", "blooper")  # ticked or not
+# What the first label files said, before a clip's start and end were asked about apart
+OLD_LABELS = {"good": {"starts": "good", "ends": "good"}, "late": {"starts": "late"}, "long": {"ends": "late"},
+              "short": {"ends": "early"}, "not": {"not_rally": True}}
 
 job = {"steps": [], "status": "idle", "step": "", "share": None, "title": "", "rallies": [], "error": "", "points": None, "found": 0, "span": None}
 lock = threading.Lock()
@@ -158,7 +161,7 @@ def keep_numbers(file, whistles, sides, moved, loud=(), start=0):
             loud=np.array(loud[: len(loud) // 15 * 15], dtype=np.float32).reshape(-1, 15).mean(axis=1),
             loud_from=start,
         )
-        log.info("Numbers to send with this log: %s, in the work folder", out.name)
+        log.info("Numbers to send with this log: %s, in the .work folder", out.name)
     except OSError as error:
         log.info("Couldn't save the numbers: %s", error)
 
@@ -244,12 +247,24 @@ def name(file):
     return plain if file.parent == WORK else f"{plain}-{hashlib.sha256(str(file).encode()).hexdigest()[:8]}"
 
 
+def move_old_work(old, new):
+    """The folder was called `work` before Jan 2: what's in it is kept, under the new name."""
+    if not old.is_dir():
+        return
+    try:
+        if new.exists():
+            raise OSError(f"{new.name} is already there")
+        old.rename(new)
+    except OSError as error:
+        print(f"Couldn't rename the {old.name} folder to {new.name}, so what's in it isn't used: {error}")
+
+
 def labels_file(file):
     return WORK / f"{name(Path(file))}.labels.json"
 
 
 def read_labels(file):
-    """What was said about this match's clips so far: {"from-to": {"start", "end", "label"}}, times in seconds.
+    """What was said about this match's clips so far: {"from-to": {"start", "end", "starts", "ends", ...}}, times in seconds.
     A file that's there but can't be read is a ValueError: it's what a model learns from, so nothing may write over it."""
     try:
         found = json.loads(labels_file(file).read_text(encoding="utf-8"))
@@ -259,6 +274,9 @@ def read_labels(file):
         raise ValueError(str(error)) from error
     if not isinstance(found, dict) or not all(isinstance(said, dict) for said in found.values()):
         raise ValueError("not a list of clips")
+    for said in found.values():
+        if said.get("label") in tuple(OLD_LABELS):  # one it doesn't know stays as it is; an answer given since wins
+            said.update(OLD_LABELS[said.pop("label")] | said)
     return found
 
 
@@ -305,7 +323,7 @@ def run(link, points, signed_in=False, start=0, end=None):
             saved = f"{round(rally.start):05d}.mp4"
             media.cut(file, rally.start - LEAD, rally.end + TAIL, folder / saved)
             shown.append({"id": saved, "clip": f"/clip/{folder.name}/{saved}", "start": rally.start, "end": rally.end, "doubt": rally.doubt,
-                          **{key: said.get(stretch_key(rally.start, rally.end), {}).get(key) for key in ("label", *KINDS)}})
+                          **{key: said.get(stretch_key(rally.start, rally.end), {}).get(key) for key in (*PARTS, *KINDS)}})
             if enough.is_set():
                 log.info("Ended early: %d clips of %d", place, len(top))
                 break
@@ -409,10 +427,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, {})
         if self.path == "/label":
             with lock:
-                file, new = job.get("file"), {key: body[key] for key in ("label", *KINDS) if key in body}
+                file, new = job.get("file"), {key: body[key] for key in (*PARTS, *KINDS) if key in body}
                 place = next((place for place, rally in enumerate(job["rallies"], 1) if rally["id"] == body.get("id")), None)
-                # A label of None takes the answer back
-                right = new and new.get("label") in (*LABELS, None) and all(isinstance(new.get(kind, False), bool) for kind in KINDS)
+                # An answer of None takes it back
+                right = new and all(new.get(part) in (*PARTS[part], None) for part in PARTS) and all(isinstance(new.get(kind, False), bool) for kind in KINDS)
                 if not right:
                     return self.send(400, {"error": "That isn't something to say about a clip"})
                 if not file or not place:
@@ -492,6 +510,7 @@ def main():
         server = Server(("127.0.0.1", PORT), Handler)  # this computer only, never the network
     except OSError:
         return print(f"CourtClip is already open at http://127.0.0.1:{PORT}")
+    move_old_work(HOME / "work", WORK)
     print(f"CourtClip is open at http://127.0.0.1:{PORT}  (Ctrl+C here to stop)")
     start_log()
     webbrowser.open(f"http://127.0.0.1:{PORT}")

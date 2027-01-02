@@ -5,6 +5,7 @@
 *.webm
 *.m4a
 *.wav
+/.work/
 /work/
 /clips/
 # Logs name the matches

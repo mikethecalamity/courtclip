@@ -93,13 +93,13 @@ class Analyse(unittest.TestCase):
         self.assertEqual(calls, [(0, None), (0, 50), (40, None), (0, 80), (0, 50), (0, 50)])
 
     def test_numbers_are_kept_to_send(self):
-        with tempfile.TemporaryDirectory() as folder, mock.patch.object(app, "WORK", Path(folder) / "work"):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(app, "WORK", Path(folder) / ".work"):
             match = Path(folder) / "match.mp4"
             match.write_bytes(b"")
             whistles = [Whistle(5.0, 5.5, 3700.0, 20.0), Whistle(12.0, 12.5, 3700.0, 20.0)]
             app.keep_numbers(match, whistles, [(1.5, 2.0, np.zeros((2, 256)))], ([0.2, 0.4], [0.1, 0.3]), np.zeros(40), 60)
             app.keep_numbers(Path(folder) / "gone.mp4", whistles, [], None)
-            (kept,) = (Path(folder) / "work").iterdir()
+            (kept,) = (Path(folder) / ".work").iterdir()
             with np.load(kept) as numbers:
                 shapes = {key: numbers[key].shape for key in numbers}
         self.assertEqual(shapes, {"whistles": (2, 4), "sides": (1, 2), "spectra": (1, 2, 256), "times": (2,), "moved": (2,), "loud": (2,), "loud_from": ()})
@@ -315,7 +315,7 @@ class Page(unittest.TestCase):
                 out.write_bytes(b"clip")
 
             with (
-                mock.patch.object(app, "WORK", home / "work"),
+                mock.patch.object(app, "WORK", home / ".work"),
                 mock.patch.dict(app.job),
                 mock.patch.object(app, "analyse", return_value=([Rally(10, 20)], None)),
                 mock.patch.object(media, "cut", cut),
@@ -331,17 +331,45 @@ class Page(unittest.TestCase):
     def test_what_is_said_about_a_clip_is_kept(self):
         rallies = [{"id": "00010.mp4", "start": 10.04, "end": 20.0}, {"id": "00030.mp4", "start": 30.0, "end": 41.26}]
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(app, "WORK", Path(folder)), mock.patch.dict(app.job, file=f"{folder}/match.mp4", rallies=rallies):
-            for said, status in (({"id": "00030.mp4", "label": "long"}, 200), ({"id": "00030.mp4", "blooper": True}, 200),
-                                 ({"id": "00030.mp4", "label": "short"}, 200), ({"id": "00030.mp4", "label": "late"}, 200),
-                                 ({"id": "00030.mp4", "highlight": "yes"}, 400), ({"id": "00030.mp4"}, 400),
-                                 ({"id": "00010.mp4", "label": "good"}, 200), ({"id": "00010.mp4", "label": None}, 200), ({"id": "00010.mp4", "label": "nice"}, 400), ({"id": "00050.mp4", "label": "good"}, 400)):
+            for said, status in (
+                ({"id": "00030.mp4", "ends": "late"}, 200), ({"id": "00030.mp4", "blooper": True}, 200), ({"id": "00030.mp4", "starts": "good"}, 200),
+                ({"id": "00030.mp4", "ends": "early"}, 200), ({"id": "00030.mp4", "highlight": "yes"}, 400), ({"id": "00030.mp4"}, 400),
+                ({"id": "00010.mp4", "starts": "good"}, 200), ({"id": "00010.mp4", "starts": None}, 200),  # taken back
+                ({"id": "00010.mp4", "starts": "nice"}, 400), ({"id": "00010.mp4", "label": "good"}, 400), ({"id": "00050.mp4", "ends": "good"}, 400),
+                ({"id": "00010.mp4", "blooper": None}, 400), ({"id": "00010.mp4", "starts": True}, 400), ({"id": "00010.mp4", "ends": []}, 400),
+            ):
                 self.assertEqual(self.ask("POST", "/label", said), status, said)
-            self.assertEqual(app.read_labels(f"{folder}/match.mp4"), {"10.0-20.0": {"start": 10.04, "end": 20.0, "label": None}, "30.0-41.3": {"start": 30.0, "end": 41.26, "label": "late", "blooper": True}})
-            self.assertEqual([rally.get("label") for rally in app.job["rallies"]], [None, "late"])
+            self.assertEqual(app.read_labels(f"{folder}/match.mp4"), {
+                "10.0-20.0": {"start": 10.04, "end": 20.0, "starts": None},
+                "30.0-41.3": {"start": 30.0, "end": 41.26, "starts": "good", "ends": "early", "blooper": True}})
+            self.assertEqual([(rally.get("starts"), rally.get("ends")) for rally in app.job["rallies"]], [(None, None), ("good", "early")])
             app.labels_file(f"{folder}/match.mp4").write_text("[1]")  # damaged: nothing may write over it
-            self.assertEqual(self.ask("POST", "/label", {"id": "00010.mp4", "label": "long"}), 500)
+            self.assertEqual(self.ask("POST", "/label", {"id": "00010.mp4", "ends": "late"}), 500)
             self.assertEqual(sorted(file.name for file in Path(folder).iterdir()), ["match.labels.json"])
             self.assertEqual(app.labels_file(f"{folder}/match.mp4").read_text(), "[1]")
+
+    def test_labels_from_before_start_and_end_were_asked_apart(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(app, "WORK", Path(folder)):
+            old = {"1.0-9.0": {"start": 1, "end": 9, "label": "short", "highlight": True}, "20.0-30.0": {"start": 20, "end": 30, "label": "good"},
+                   "40.0-50.0": {"start": 40, "end": 50, "label": "not"}, "60.0-70.0": {"start": 60, "end": 70, "label": "long", "ends": "good"},
+                   "80.0-90.0": {"start": 80, "end": 90, "label": ["odd"]}}
+            app.labels_file("match.mp4").write_text(json.dumps(old))
+            self.assertEqual(app.read_labels("match.mp4"), {
+                "1.0-9.0": {"start": 1, "end": 9, "ends": "early", "highlight": True}, "20.0-30.0": {"start": 20, "end": 30, "starts": "good", "ends": "good"},
+                "40.0-50.0": {"start": 40, "end": 50, "not_rally": True}, "60.0-70.0": {"start": 60, "end": 70, "ends": "good"},
+                "80.0-90.0": {"start": 80, "end": 90, "label": ["odd"]}})
+
+    def test_the_folder_from_before_it_was_called_dot_work(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch("builtins.print") as told:
+            old, new = Path(folder) / "work", Path(folder) / ".work"
+            app.move_old_work(old, new)  # nothing to move
+            old.mkdir()
+            (old / "match.mp4").touch()
+            app.move_old_work(old, new)
+            self.assertEqual(([file.name for file in new.iterdir()], old.exists(), told.called), (["match.mp4"], False, False))
+            old.mkdir()
+            app.move_old_work(old, new)  # both there: neither is touched, and it says so
+            self.assertTrue(old.is_dir() and (new / "match.mp4").exists() and told.called)
 
     def test_only_the_pick_boxes_choose_clips_to_export(self):
         self.assertIn(b'"#list .pick input:checked"', app.PAGE)  # not the boxes that say whether a clip is right

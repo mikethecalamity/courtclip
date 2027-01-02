@@ -13,9 +13,9 @@ standing still before each serve, cuts the match into rallies, and shows the lon
 4. Paste a YouTube link into the box, or a video file: right-click it in File Explorer, choose **Copy as path**, and paste.
    Then press **Find rallies**.
 
-Downloaded matches are kept in the `work` folder and exported clips in `clips`, both beside `run.bat`.
+Downloaded matches are kept in the `.work` folder and exported clips in `clips`, both beside `run.bat`.
 If a clip comes out wrong, paste the run's log into a chat: the window prints its path (in the `.logs` folder).
-Under each clip you can say whether it's right; send that match's `.labels.json` file from `work` along with the log.
+Under each clip you can say whether it's right; send that match's `.labels.json` file from `.work` along with the log.
 To try a short stretch first, fill in **From** and **To**, like 10:00 and 20:00.
 
 ## If YouTube refuses

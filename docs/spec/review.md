@@ -30,17 +30,19 @@ mode (this look: Mike, Jan 1).
 - **From** and **To** (optional, minutes and seconds into the video) work on only that stretch (Mike, Jan 2: the whole match takes
   too long while rally finding is still being worked out). The page then says which stretch it covered instead of comparing with the
   points played. Clips keep their times in the whole video.
-- What was watched is kept beside the match in `work`, so running the same stretch of the same file again, or a part of it, doesn't watch it again (Mike, Jan 2:
-  anything that makes it faster).
-- Each run also saves the numbers the rallies were worked out from, in `work`, to send with the log: every whistle with its
+- What was watched is kept beside the match in `.work`, so running the same stretch of the same file again, or a part of it,
+  doesn't watch it again (Mike, Jan 2: anything that makes it faster).
+- Each run also saves the numbers the rallies were worked out from, in `.work`, to send with the log: every whistle with its
   loudness, side and pitches, how much the picture moved, and how loud the gym was 5 times a second. Numbers only: no sound and
   no picture (Mike, Jan 2).
 - The graphics card reads the video for the watching, when it can (Mike, Jan 2). If it gives up partway, the processor does it. The log
   says which of the two read it.
-- Under each clip a person can say whether it's right: **Good**, **Starts late** (Mike, Jan 2: some start
-  mid-rally), **Too long**, **Too short** or **Not a rally** (a second click, or Delete, takes the answer back), and tick
-  **Highlight** or **Blooper** (Mike, Jan 2: to teach a model). What was said is kept beside the match in `work`, as the stretch's
-  times and what was chosen, and shows again the next time that stretch comes up as a clip. It's in the log too.
+- Under each clip a person can say how it **starts** and how it **ends**: Good, Early or Late for each (Mike, Jan 2: most clips
+  start fine and end wrong, a few start mid-rally or seconds before the serve). A start is Early when the clip begins well before the serve and Late when it
+  begins mid-rally; an end is Early when the clip stops before the point is over and Late when it runs on. A second click, or Delete, takes an answer
+  back. They can also tick **Not a rally**, **Highlight** or **Blooper**. It's to teach a model. What was said is kept beside
+  the match in `.work`, as the stretch's times and what was chosen, and shows again the next time that stretch comes up as a
+  clip. It's in the log too. Label files from before start and end were asked apart are read as they were meant.
 - One match at a time.
 - While a match is worked on, the page shows a progress bar for each step (Mike, Jan 1): downloading the video and the sound,
   listening for whistles, watching for the serves, and cutting the clips. A video file skips the downloads.
