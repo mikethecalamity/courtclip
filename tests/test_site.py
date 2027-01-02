@@ -23,7 +23,8 @@ class Settings(unittest.TestCase):
             return site.settings()
 
     def test_the_address_and_key_are_read(self):
-        self.assertEqual(self.kept('{"url": "https://review.example/", "key": "made-up-key-0123456789"}'), ("https://review.example", "made-up-key-0123456789"))
+        for mark in ("", "\ufeff"):  # as Notepad saves it
+            self.assertEqual(self.kept(mark + '{"url": "https://review.example/", "key": "made-up-key-0123456789"}'), ("https://review.example", "made-up-key-0123456789"))
 
     def test_without_them_it_says_how_to_set_them(self):
         for text in (None, "", "[]", '{"url": "https://review.example"}', '{"url": "http://review.example", "key": "made-up-key-0123456789"}',

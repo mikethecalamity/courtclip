@@ -12,7 +12,7 @@ HOW = f'To send matches to the review site, save its address and your key in {SE
 def settings():
     """(address, key), or ValueError saying how to set them."""
     try:
-        kept = json.loads(SETTINGS.read_text(encoding="utf-8"))
+        kept = json.loads(SETTINGS.read_text(encoding="utf-8-sig"))  # -sig: Notepad and PowerShell put a mark at the start
         url, key = kept["url"].rstrip("/"), kept["key"]
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         raise ValueError(HOW) from None
