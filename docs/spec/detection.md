@@ -60,9 +60,16 @@ Two real matches from the same gym, one on each court, with the numbers taken fr
   microphones are too close together. Loudness in that log was the whole gym's, not the whistle's own, so it said nothing either.
 - On that match 278 rallies were found for 226 points, and the two clips Mike checked were both wrong: one ended at a whistle
   that didn't end the point, one ran past the end whistle to the next.
-- **The first 25 clips Mike rated** (Jan 2, the same match, the 25 longest): 13 right, 6 ended early, 5 ran long, 1 wasn't a
-  rally. In all 5 that ran long the real end whistle was heard and passed over. So the whistles are found: what goes wrong is
-  choosing among them.
+- **The 30 longest clips of that match, rated by Mike on both ends** (Jan 2): 13 right. Starts: 22 good, 5 mid-rally, 2 too
+  early. Ends: 14 good, 6 cut off, 10 run long. Where a clip ran long, the real end whistle was heard and passed over for a
+  later one. So the whistles are found: what goes wrong is choosing among them. Only long clips were rated, so this says
+  nothing yet about the short ones, where the 30 to 50 rallies too many must be.
+- **No change to the numbers in the rules beat the rules as they are** (Jan 2, replaying that match against the ratings):
+  dropping quiet whistles, a looser pause, a different usual rally length and a different price for leaving a whistle out
+  each fixed 1 to 5 of the wrong clips and broke 1 to 8 of the 13 right ones. Dropping the 113 quietest whistles alone
+  changed 5 right clips: one reading of the whole match means a small change far away moves a clip.
+- How much the picture moves in the seconds around a whistle is no different for a real end and a wrong one: players walk
+  between points too. Telling them apart needs more from the picture than how much of it changes.
 - **Sorting that match's whistles by their sound gave no two clear groups** (Jan 2): not by the mix of pitches, nor by the
   whistle's own loudness, which sits at 35 to 41 dB for nearly all of them. The 6 whistles known to be the other court's were a
   little shorter and quieter, but 6 is too few to trust.

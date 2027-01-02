@@ -44,8 +44,15 @@
   #score div { display: flex; flex-direction: column-reverse; gap: 4px; align-items: center; }
   #score dt { white-space: nowrap; }
   #score .tile { margin: 0; min-width: 96px; padding: 0 12px; font-size: 48px; line-height: 64px; border-radius: 8px; }
-  #sorting { margin: 0 0 16px; } #sort { font: inherit; height: 44px; margin-left: 8px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--field); background: var(--raised); color: var(--text); }
+  #sorting { margin: 0 0 16px; } #sorting label + select + label { margin-left: 16px; } #sort, #show { font: inherit; height: 44px; margin-left: 8px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--field); background: var(--raised); color: var(--text); }
   #list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
+  /* One at a time: big enough to see the play without going full screen, small enough that its buttons stay on screen */
+  #list.one { display: block; }
+  #list.one .card { display: none; }
+  #list.one .card.current { display: block; max-width: max(320px, min(960px, (100vh - 440px) * var(--shape, 1.7778))); margin: 0 auto; }
+  #turn { display: flex; justify-content: center; align-items: center; gap: 16px; margin: 16px 0; }
+  #turn button { min-width: 112px; height: 44px; }
+  #turn [aria-disabled=true] { color: var(--dim); cursor: default; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
   .card:has(.pick :checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
   .view { position: relative; overflow: hidden; aspect-ratio: var(--shape, 1.7778); background: #000; }
@@ -108,8 +115,10 @@
       <div id="played"><dt>Points played</dt><dd class="tile" id="total"></dd></div>
     </dl>
   </section>
-  <div id="sorting" hidden><label for="sort">Sort by</label> <select id="sort"><option value="rank">Longest first</option><option value="start">Match order</option></select></div>
+  <div id="sorting" hidden><label for="sort">Sort by</label> <select id="sort"><option value="rank">Longest first</option><option value="start">Match order</option></select>
+    <label for="show">Show</label> <select id="show"><option value="one">One at a time</option><option value="all">All</option></select></div>
   <ul id="list"></ul>
+  <div id="turn" role="group" aria-label="Which clip" hidden><button id="prev" type="button" class="quiet">Previous</button><span id="place" role="status" aria-live="polite"></span><button id="next" type="button" class="quiet">Next</button></div>
 </main>
 <div id="bar" hidden>
   <div class="row">
@@ -126,7 +135,7 @@ const post = (path, body) => fetch(path, { method: "POST", headers: { "Content-T
   .catch(() => ({ ok: false, error: "CourtClip isn't running. Start it again." }));
 const seconds = (text) => text.trim() ? text.trim().split(":").reduce((sum, part) => sum * 60 + Number(part), 0) : null;
 const clock = (s) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
-let shown = "", listed = "", exporting = false;
+let shown = "", listed = "", exporting = false, current = 0;  // current: which clip is up, one at a time
 const picks = () => [...document.querySelectorAll("#list .pick input:checked")].map((box) => box.value);
 function count() {
   const n = picks().length;
@@ -144,6 +153,26 @@ function frame() {
 function sort() {
   const by = $("sort").value;
   $("list").append(...[...$("list").children].sort((a, b) => a[by] - b[by]));  // moved, not remade: picks stay
+  turn();
+}
+// One clip at a time, or all of them. `play` starts the clip that comes up: a click on Next or Previous is what lets a browser play sound
+function turn(play = false) {
+  const cards = [...$("list").children], one = $("show").value === "one";
+  current = Math.max(0, Math.min(current, cards.length - 1));
+  $("list").classList.toggle("one", one);
+  $("turn").hidden = !one || !cards.length;
+  cards.forEach((card, i) => {
+    card.classList.toggle("current", i === current);
+    if (one && i !== current) card.querySelector("video").pause();
+  });
+  $("place").textContent = `Clip ${current + 1} of ${cards.length}`;
+  // Dimmed at the ends, not switched off: a button that switches off under the keyboard loses the person's place
+  $("prev").ariaDisabled = current === 0;
+  $("next").ariaDisabled = current >= cards.length - 1;
+  if (play && one && cards[current]) {
+    $("sorting").scrollIntoView({ block: "start" });  // the clip, its buttons and Next all on screen
+    cards[current].querySelector("video").play().catch(() => {});
+  }
 }
 function make(tag, className, text = "") {
   return Object.assign(document.createElement(tag), { className, textContent: text });
@@ -254,6 +283,7 @@ function draw(state) {
     item.append(view, meta, ...said, kind);
     list.append(item);
   });
+  current = 0;
   sort();
   $("bar").hidden = $("sorting").hidden = !state.rallies.length;
   $("exported").textContent = "";
@@ -299,7 +329,9 @@ $("export").addEventListener("click", async () => {
 });
 $("center").addEventListener("input", frame);
 $("zoom").addEventListener("input", frame);
-$("sort").addEventListener("change", sort);
+$("sort").addEventListener("change", () => { current = 0; sort(); });
+$("show").addEventListener("change", () => turn());
+for (const [button, step] of [["prev", -1], ["next", 1]]) $(button).addEventListener("click", () => { current += step; turn(true); });
 frame();
 poll();
 </script>
