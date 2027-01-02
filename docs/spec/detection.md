@@ -60,6 +60,13 @@ Two real matches from the same gym, one on each court, with the numbers taken fr
   microphones are too close together. Loudness in that log was the whole gym's, not the whistle's own, so it said nothing either.
 - On that match 278 rallies were found for 226 points, and the two clips Mike checked were both wrong: one ended at a whistle
   that didn't end the point, one ran past the end whistle to the next.
+- **The first 25 clips Mike rated** (Jan 2, the same match, the 25 longest): 13 right, 6 ended early, 5 ran long, 1 wasn't a
+  rally. In all 5 that ran long the real end whistle was heard and passed over. So the whistles are found: what goes wrong is
+  choosing among them.
+- **Sorting that match's whistles by their sound gave no two clear groups** (Jan 2): not by the mix of pitches, nor by the
+  whistle's own loudness, which sits at 35 to 41 dB for nearly all of them. The 6 whistles known to be the other court's were a
+  little shorter and quieter, but 6 is too few to trust.
+- Watching that match took under 8 minutes as H.264 with the graphics card asked for, against about 19 before.
 - The count is touchy: the shortest whistle allowed (0.2 seconds) and the cost of leaving a whistle out were both set on these
   two matches.
 
