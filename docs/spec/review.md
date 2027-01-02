@@ -124,7 +124,8 @@ Decided (Mike, Jan 2):
   stronger form of it waits for a second gym. More rated clips from more gyms is what's missing.
 - A person doesn't pick a match: they are handed one rally at a time, from any of the matches sent in, and answer the
   buttons for it (Mike, Jan 2). Rallies with the fewest answers come first, and nobody gets the same one twice. A rally
-  with three answers isn't handed out again. A rally handed out and not answered doesn't come back to that person.
+  with three answers isn't handed out again. About one time in 20, a rally somebody else has already answered comes
+  first instead, to see whether people agree (Mike, Jan 2). A rally handed out and not answered doesn't come back to that person.
 - A video that can't be shown is skipped, never shown as a dead player (Mike, Jan 2). When a clip won't play, the site
   asks YouTube about the video. Gone, private or not allowed on other sites: nobody is handed that match again, until
   the app sends it again. If YouTube says the video is fine, the trouble is on that person's side (an ad blocker, the

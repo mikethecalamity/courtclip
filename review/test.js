@@ -70,6 +70,17 @@ test("the rally with the fewest answers comes first", { skip }, async () => {
   }
 });
 
+test("now and then a rally someone else answered comes first, and otherwise the ones nobody has", { skip }, async (t) => {
+  await send([[10, 20], [30, 45], [50, 60], [70, 80]]);
+  const first = await next(1);
+  await call({ do: "answer", rater: person(1), rally: first.id, ends: "good" });
+  const roll = t.mock.method(Math, "random", () => 0.99);
+  assert.notEqual((await next(2)).id, first.id);
+  roll.mock.mockImplementation(() => 0.01);
+  assert.equal((await next(3)).id, first.id);
+  assert.ok(await next(1), "with nothing answered by others left for them, they still get an unrated one");
+});
+
 test("three answers are enough, and being handed a rally without answering isn't one", { skip }, async () => {
   await send([[10, 20]]);
   for (const n of [1, 2, 3, 4]) assert.ok(await next(n), "looked at by " + (n - 1));  // four people see it and say nothing

@@ -6,6 +6,7 @@ const { createHash, timingSafeEqual } = require("node:crypto");
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 3 });
 pool.on("error", (error) => console.error(error));  // a dropped idle connection mustn't take the function down
 const ENOUGH = 3;  // answers a rally gets before it stops being handed out
+const AGAIN = 1 / 20;  // how often someone is handed a rally that already has an answer, to see whether people agree
 const SEEN = 30;   // people a rally is shown to at most, so made-up raters can't fill the tables
 
 const TABLES = `
@@ -32,7 +33,8 @@ const whole = (n) => Number.isInteger(n) && n > 0 && n < 2 ** 31;
 const rater = (body) => { need(/^[A-Za-z0-9-]{16,40}$/.test(body.rater || ""), "Who is rating?"); return body.rater; };
 
 const does = {
-  // Hands out a rally this person hasn't had, from those with the fewest answers, and notes that they've had it
+  // Hands out a rally this person hasn't had, from those with the fewest answers, and notes that they've had it.
+  // Now and then one that somebody else has answered comes first instead
   async next(body) {
     const who = rater(body);
     const { rows } = await pool.query(`
@@ -42,9 +44,9 @@ const does = {
         left join (select rally, count(*) filter (where ${SAID}) said, count(*) seen from answer group by rally) c on c.rally = r.id
         where not m.gone and coalesce(c.said, 0) < $2 and coalesce(c.seen, 0) < $3
           and not exists (select 1 from answer a where a.rally = r.id and a.rater = $1)
-        order by coalesce(c.said, 0), random() limit 1),
+        order by ($4 and coalesce(c.said, 0) = 0), coalesce(c.said, 0), random() limit 1),
       had as (insert into answer (rally, rater) select id, $1 from pick on conflict do nothing)
-      select * from pick`, [who, ENOUGH, SEEN]);
+      select * from pick`, [who, ENOUGH, SEEN, Math.random() < AGAIN]);
     const rated = await pool.query(`select count(*)::int n from answer where rater = $1 and ${SAID}`, [who]);
     return { rally: rows[0] || null, rated: rated.rows[0].n };
   },
