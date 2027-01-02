@@ -332,7 +332,7 @@ class Page(unittest.TestCase):
         rallies = [{"id": "00010.mp4", "start": 10.04, "end": 20.0}, {"id": "00030.mp4", "start": 30.0, "end": 41.26}]
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(app, "WORK", Path(folder)), mock.patch.dict(app.job, file=f"{folder}/match.mp4", rallies=rallies):
             for said, status in (
-                ({"id": "00030.mp4", "ends": "late"}, 200), ({"id": "00030.mp4", "blooper": True}, 200), ({"id": "00030.mp4", "starts": "good"}, 200),
+                ({"id": "00030.mp4", "ends": "late"}, 200), ({"id": "00030.mp4", "blooper": True}, 200), ({"id": "00030.mp4", "two_serves": True}, 200), ({"id": "00030.mp4", "starts": "good"}, 200),
                 ({"id": "00030.mp4", "ends": "early"}, 200), ({"id": "00030.mp4", "highlight": "yes"}, 400), ({"id": "00030.mp4"}, 400),
                 ({"id": "00010.mp4", "starts": "good"}, 200), ({"id": "00010.mp4", "starts": None}, 200),  # taken back
                 ({"id": "00010.mp4", "starts": "nice"}, 400), ({"id": "00010.mp4", "label": "good"}, 400), ({"id": "00050.mp4", "ends": "good"}, 400),
@@ -341,7 +341,7 @@ class Page(unittest.TestCase):
                 self.assertEqual(self.ask("POST", "/label", said), status, said)
             self.assertEqual(app.read_labels(f"{folder}/match.mp4"), {
                 "10.0-20.0": {"start": 10.04, "end": 20.0, "starts": None},
-                "30.0-41.3": {"start": 30.0, "end": 41.26, "starts": "good", "ends": "early", "blooper": True}})
+                "30.0-41.3": {"start": 30.0, "end": 41.26, "starts": "good", "ends": "early", "blooper": True, "two_serves": True}})
             self.assertEqual([(rally.get("starts"), rally.get("ends")) for rally in app.job["rallies"]], [(None, None), ("good", "early")])
             app.labels_file(f"{folder}/match.mp4").write_text("[1]")  # damaged: nothing may write over it
             self.assertEqual(self.ask("POST", "/label", {"id": "00010.mp4", "ends": "late"}), 500)

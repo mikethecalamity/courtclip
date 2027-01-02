@@ -40,7 +40,7 @@ STEPS = ("Downloading the video", "Downloading the sound", "Listening for whistl
 
 # What a person can say about a clip: what a model learns from
 PARTS = {"starts": ("good", "early", "late"), "ends": ("good", "early", "late")}  # one answer each, or None
-KINDS = ("not_rally", "highlight", "blooper")  # ticked or not
+KINDS = ("not_rally", "two_serves", "highlight", "blooper")  # ticked or not
 # What the first label files said, before a clip's start and end were asked about apart
 OLD_LABELS = {"good": {"starts": "good", "ends": "good"}, "late": {"starts": "late"}, "long": {"ends": "late"},
               "short": {"ends": "early"}, "not": {"not_rally": True}}

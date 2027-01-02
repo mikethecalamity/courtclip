@@ -41,7 +41,8 @@ mode (this look: Mike, Jan 1).
   say it plainly: a start is Good, Too early or Mid-rally, an end is Good, Cut off or Runs long (Mike, Jan 2: most clips
   start fine and end wrong, a few start mid-rally or seconds before the serve). A start is Early when the clip begins well before the serve and Late when it
   begins mid-rally; an end is Early when the clip stops before the point is over and Late when it runs on. A second click, or Delete, takes an answer
-  back. They can also tick **Not a rally**, **Highlight** or **Blooper**. It's to teach a model. What was said is kept beside
+  back. They can also tick **Not a rally**, **Two serves** (Mike, Jan 2: a few clips run through
+  the end of a point into the next serve), **Highlight** or **Blooper**. It's to teach a model. What was said is kept beside
   the match in `.work`, as the stretch's times and what was chosen, and shows again the next time that stretch comes up as a
   clip. It's in the log too. Label files from before start and end were asked apart are read as they were meant.
 - One match at a time.

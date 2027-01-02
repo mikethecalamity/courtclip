@@ -241,7 +241,7 @@ function draw(state) {
     }
     const kind = make("fieldset", "judge");
     kind.append(make("legend", "", "Also"));
-    for (const [key, text] of [["not_rally", "Not a rally"], ["highlight", "Highlight"], ["blooper", "Blooper"]]) {
+    for (const [key, text] of [["not_rally", "Not a rally"], ["two_serves", "Two serves"], ["highlight", "Highlight"], ["blooper", "Blooper"]]) {
       const option = make("label", "");
       const box = Object.assign(make("input", ""), { type: "checkbox", checked: !!rally[key] });
       box.addEventListener("change", async () => {
