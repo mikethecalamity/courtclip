@@ -153,7 +153,8 @@ Decided (Mike, Jan 2):
 - The site opens with an explanation of what each button is for, with a **Don't show this again** tick; **How it works**
   at the top brings it back (Mike, Jan 2).
 - YouTube's own controls are hidden: its bar runs the whole match. The site has its own, as symbols: one button that
-  plays, pauses, and plays again once the clip is over; a bar that is only the clip; speed (1, 1.25, 1.5, 2 times); and
+  plays, pauses, and plays again once the clip is over (an answer about the end doesn't pause it on the site: Mike, Jan 2,
+  Next is quick enough); a bar that is only the clip; speed (1, 1.25, 1.5, 2 times); and
   sound on or off. Speed and sound are remembered (Mike, Jan 2).
 - **Back** returns to the rallies already seen in this visit, to change an answer (Mike, Jan 2). A rally handed out and not answered doesn't come back to that person.
 - A video that can't be shown is skipped, never shown as a dead player (Mike, Jan 2). When a clip won't play, the site

@@ -196,7 +196,6 @@ for (const [legend, key, options] of [["Start", "starts", [["good", "Good"], ["e
       const mine = seen[at];
       if (key) said[key] = said[key] === value ? null : value; else said[value] = !said[value];
       show();
-      if (key === "ends" && said.ends && loaded) player.pauseVideo();  // nothing more to see once the end is judged
       const sent = { ...said };
       posts = posts.then(async () => {
         const answer = await ask({ do: "answer", rally: id, ...sent });
