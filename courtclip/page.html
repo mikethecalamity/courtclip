@@ -52,7 +52,8 @@
   #setup > summary { margin: 0 0 8px; cursor: pointer; color: var(--dim); } #setup:not([open]) { margin-bottom: 8px; }
   #ref { margin: 0 0 16px; } #ref summary { cursor: pointer; }
   .only #setup, .only #result, .only #ref, .only #sorting, .only #stage { display: none; }
-  #signals { margin: 0 0 16px; } #signals summary { cursor: pointer; } #strip { display: block; max-width: 100%; min-height: 120px; margin: 8px 0; border-radius: 8px; background: var(--card); }
+  #signals { margin: 0 0 16px; } #signals summary { cursor: pointer; } #blip { display: block; max-width: 100%; height: 360px; margin: 8px 0; border-radius: 8px; background: var(--card); }
+  #strip { display: block; max-width: 100%; min-height: 120px; margin: 8px 0; border-radius: 8px; background: var(--card); }
   #names { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; } #newname { width: 220px; }
   /* shortcut: the box is drawn with a mouse or finger only, add number fields if someone needs the keyboard */
   #still { position: relative; display: inline-block; max-width: 100%; margin-top: 8px; cursor: crosshair; touch-action: none; user-select: none; }
@@ -157,8 +158,9 @@
   </details>
   <details id="signals">
     <summary>Name the ref's signals</summary>
-    <p class="small">Twelve pictures of your ref around one whistle, from half a second before it to two and a half after. Press what the ref did. Add a name of your own for any other signal</p>
+    <p class="small">A short clip of your ref around one whistle, from a second before it to six after, playing over and over, and twelve pictures of the first three seconds. Press what the ref did. Add a name of your own for any other signal</p>
     <p><label for="sigmatch" class="small">Match</label> <select id="sigmatch"></select></p>
+    <video id="blip" autoplay loop muted playsinline controls aria-label="The ref from a second before the whistle to six after"></video>
     <img id="strip" alt="The ref around one whistle">
     <div id="names"></div>
     <p><label for="newname" class="small">Another signal</label> <input id="newname" type="text" maxlength="30" autocomplete="off"> <button id="addname" type="button" class="quiet">Use this name</button> <span id="signote" class="small" role="status" aria-live="polite"></span></p>
@@ -452,8 +454,11 @@ async function signal(says) {
   if ($("sigmatch").value !== match) return;  // another match was picked meanwhile
   if (!answer.ok) { $("signote").textContent = answer.error; return; }
   whistle = answer.at;
-  $("strip").hidden = whistle === null;
-  if (whistle !== null) $("strip").src = `/signal?${match}&${whistle.toFixed(1)}`;
+  $("strip").hidden = $("blip").hidden = whistle === null;
+  if (whistle !== null) {
+    $("strip").src = `/signal?${match}&${whistle.toFixed(1)}`;
+    $("blip").src = `/signal?${match}&${whistle.toFixed(1)}&clip`;
+  } else $("blip").removeAttribute("src");
   $("signote").textContent = whistle === null ? `All ${answer.whistles} named` : `${answer.named} of ${answer.whistles} whistles named`;
   $("names").replaceChildren(...answer.names.map((name) => {
     const button = make("button", "quiet", name);
@@ -469,7 +474,7 @@ $("signals").addEventListener("toggle", async () => {
   const answer = await post("/signal", {}), had = $("sigmatch").value;
   $("sigmatch").replaceChildren(...(answer.matches || []).map((one) => Object.assign(make("option", "", `${one.match}, ${one.named} of ${one.whistles} named`), { value: one.match })));
   if (had) $("sigmatch").value = had;
-  $("strip").hidden = !$("sigmatch").value;
+  $("strip").hidden = $("blip").hidden = !$("sigmatch").value;
   $("signote").textContent = $("sigmatch").value ? "" : "No match has been run with its ref marked yet";
   signal();
 });

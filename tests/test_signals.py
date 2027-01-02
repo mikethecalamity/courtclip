@@ -75,6 +75,11 @@ class Signals(unittest.TestCase):
 
     def test_the_pictures_are_made_once_kept_and_only_for_this_page(self):
         app.box_file(self.match).write_text("[0.5, 0.2, 0.05, 0.1]", encoding="utf-8")
+        with mock.patch.object(media, "blip", side_effect=lambda file, at, box, out: Path(out).write_bytes(b"mp4")) as blip:
+            for _ in range(2):  # made once, then kept
+                self.assertEqual(self.ask("GET", "/signal?match&12.0&clip")[:2], (200, b"mp4"))
+            self.assertEqual(self.ask("GET", "/signal?match&13.0&clip")[0], 404)
+        self.assertEqual((blip.call_count, blip.call_args.args[1:3], [one.name for one in (self.work / "match.signals").iterdir()]), (1, (12.0, [0.5, 0.2, 0.05, 0.1]), ["12.0.mp4"]))
         with mock.patch.object(media, "strip", return_value=b"jpeg") as strip:
             self.assertEqual(self.ask("GET", "/signal?match&12.0"), (200, b"jpeg"))
             self.assertEqual(self.ask("GET", "/signal?match&12.0"), (200, b"jpeg"))

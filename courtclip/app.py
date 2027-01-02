@@ -657,7 +657,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, media.still(file, at), "image/jpeg") if file else self.send(404, {"error": "not found"})
             except (RuntimeError, OSError, subprocess.TimeoutExpired):
                 return self.send(404, {"error": "not found"})
-        signal = re.fullmatch(r"/signal\?([\w-]{1,80})&(\d{1,6}\.\d)", self.path)  # what a match's ref did at the whistle then
+        signal = re.fullmatch(r"/signal\?([\w-]{1,80})&(\d{1,6}\.\d)(&clip)?", self.path)  # what a match's ref did at the whistle then
         if signal:
             if self.headers.get("Sec-Fetch-Site") not in (None, "same-origin", "none"):
                 return self.send(403, {"error": "local only"})
@@ -667,8 +667,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(404, {"error": "not found"})
             try:
                 kept = WORK / f"{signal[1]}.signals" / f"{signal[2]}.jpg"  # kept: to send along when a model is made from them
+                kept.parent.mkdir(parents=True, exist_ok=True)
+                if signal[3]:  # the same moment moving, and longer: what the ref does next tells a point from a serve
+                    kept, new = kept.with_suffix(".mp4"), kept.with_suffix(".new.mp4")
+                    if not kept.is_file():
+                        media.blip(file, float(signal[2]), box, new)
+                        os.replace(new, kept)  # never a half-written one, when both windows ask at once
+                    return self.send(200, kept.read_bytes(), "video/mp4")
                 if not kept.is_file():
-                    kept.parent.mkdir(parents=True, exist_ok=True)
                     kept.write_bytes(media.strip(file, float(signal[2]), box))
                 return self.send(200, kept.read_bytes(), "image/jpeg")
             except (RuntimeError, OSError, subprocess.TimeoutExpired):

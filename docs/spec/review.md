@@ -78,7 +78,8 @@ mode (this look: Mike, Jan 1).
 - The picture for a ref's box is asked for at a new address every time. The same address made the browser keep the
   last match's picture (Mike, Jan 2: the second match showed the first one's gym).
 - **Naming the ref's signals** (Mike, Jan 2). **Name the ref's signals** on the page shows, for one whistle at a time,
-  twelve small pictures of the ref: from half a second before the whistle to two and a half after, taking in four times
+  a short clip of the ref that plays over and over, from a second before the whistle to six after, so what the ref
+  does next tells a point from a serve (Mike, Jan 2), and under it twelve small pictures of the ref: from half a second before the whistle to two and a half after, taking in four times
   the box's width for an arm held out. Mike presses what the ref did: Serve, Point left, Point right, No signal, Can't
   tell, or a name of his own (a double, a lift, a three-man attack), which becomes a button from then on. Whistles come
   in an order that jumps around the match. Any downloaded match in `.work` that was run with its ref marked can be picked, and the one on the page: nothing

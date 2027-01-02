@@ -185,13 +185,25 @@ def still(file, at=0):
     return found.stdout
 
 
-def strip(file, at, box):
-    """What the ref did around a whistle `at` seconds in: twelve small pictures, from half a second before to two and a
-    half after, side by side in two rows, as a JPEG. `box` is the ref's; the pictures take in more, for an arm held out."""
+def _around(box):
+    """The crop that takes in the ref and more: four times the box's width and twice its height, for an arm held out."""
     left, top, width, height = box
     wide, tall = min(1, width * 4), min(1, height * 2)
     x, y = min(max(0, left + width / 2 - wide / 2), 1 - wide), min(max(0, top - height / 2), 1 - tall)
-    look = f"crop=iw*{wide:.4f}:ih*{tall:.4f}:iw*{x:.4f}:ih*{y:.4f},fps=4,scale=-2:180,tile=6x2"
+    return f"crop=iw*{wide:.4f}:ih*{tall:.4f}:iw*{x:.4f}:ih*{y:.4f}"
+
+
+def blip(file, at, box, out):
+    """The ref around a whistle `at` seconds in, as a small video with its sound: from a second before to six after, long
+    enough to see what the ref does next (a point is followed by a serve signal, a serve signal by play)."""
+    look = ["-vf", f"{_around(box)},scale=-2:360,setsar=1", "-c:v", "libx264", "-crf", "24", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart"]
+    _run(["-ss", f"{max(0, at - 1):.2f}", "-i", str(file), "-t", "7", *look, str(out)])
+
+
+def strip(file, at, box):
+    """What the ref did around a whistle `at` seconds in: twelve small pictures, from half a second before to two and a
+    half after, side by side in two rows, as a JPEG. `box` is the ref's; the pictures take in more, for an arm held out."""
+    look = f"{_around(box)},fps=4,scale=-2:180,tile=6x2"
     command = [FFMPEG, "-v", "error", "-ss", f"{max(0, at - 0.5):.2f}", "-t", "3", "-i", str(file), "-frames:v", "1", "-vf", look, "-f", "mjpeg", "-"]
     found = subprocess.run(command, capture_output=True, timeout=60)
     if found.returncode or not found.stdout:  # also a whistle in the video's last moments: too few pictures to fill the rows
