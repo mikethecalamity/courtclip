@@ -85,8 +85,6 @@ mode (this look: Mike, Jan 1).
 
 ## The website (not built)
 
-Not decided yet:
-
 Decided (Mike, Jan 2):
 
 - Only people Mike invites get in, all adults. They sign in.
