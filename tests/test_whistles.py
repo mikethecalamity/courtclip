@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from courtclip.whistles import SR, find_whistles, frames, side
+from courtclip.whistles import SR, find_whistles, frames, side, spectrum
 
 
 def sound(seconds, tones):
@@ -23,6 +23,17 @@ class FindWhistles(unittest.TestCase):
             self.assertAlmostEqual(whistle.start, start, delta=0.06)
             self.assertAlmostEqual(whistle.end, start + length, delta=0.06)
             self.assertAlmostEqual(whistle.freq, pitch, delta=20)
+
+    def test_spectrum_peaks_at_the_whistles_pitch(self):
+        for samples in (sound(1, [(0, 1, 3700)]), sound(1, [(0, 1, 3700)])[:300]):  # a whole whistle, and the stub of one
+            found = spectrum(samples)
+            self.assertEqual(len(found), 256)
+            self.assertAlmostEqual(2000 + found.argmax() * SR / 1024, 3700, delta=30)
+
+    def test_loudness_is_the_whistles_own(self):
+        quiet_gym, loud_gym = (sound(3, [(1, 0.5, 3700)]) + noise * sound(3, [(0, 3, 1000)]) for noise in (0, 1.5))
+        one, other = (find_whistles(*frames(samples))[0].level for samples in (quiet_gym, loud_gym))
+        self.assertAlmostEqual(one, other, delta=1)
 
     def test_side_a_whistle_comes_from(self):
         whistle, quiet = sound(1, [(0, 1, 3700)]), sound(1, [])

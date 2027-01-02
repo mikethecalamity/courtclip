@@ -8,12 +8,14 @@ import argparse
 import hashlib
 import json
 import logging
+import math
 import os
 import platform
 import re
 import subprocess
 import threading
 import webbrowser
+import zipfile
 from contextlib import closing
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -24,7 +26,7 @@ import numpy as np
 
 from . import media, signin
 from .rallies import find_rallies, label, rank, signals
-from .whistles import HOP, SR, find_whistles, frames, side
+from .whistles import HOP, SR, find_whistles, frames, side, spectrum
 
 HOME = Path.cwd()
 WORK, CLIPS, LOGS = HOME / "work", HOME / "clips", HOME / ".logs"
@@ -36,7 +38,7 @@ PAGE = (Path(__file__).parent / "page.html").read_bytes()
 # Each gets its own bar on the page. A file on this computer starts at the third
 STEPS = ("Downloading the video", "Downloading the sound", "Listening for whistles", "Watching for the serves", "Cutting the clips")
 
-job = {"steps": [], "status": "idle", "step": "", "share": None, "title": "", "rallies": [], "error": "", "points": None, "found": 0, "until": None}
+job = {"steps": [], "status": "idle", "step": "", "share": None, "title": "", "rallies": [], "error": "", "points": None, "found": 0, "span": None}
 lock = threading.Lock()
 log = logging.getLogger("courtclip")
 stop, enough = threading.Event(), threading.Event()  # the page's two buttons: give up, or go on with what this step has so far
@@ -80,34 +82,96 @@ def log_match(whistles, movement, rallies):
     log.info("%d rallies found. The top %d:\n%s", len(rallies), len(top), "\n".join(top))
 
 
-def whistle_sides(file, whistles, going=lambda: True):
-    """Which side each whistle comes from, for the log: (all of it, its first 0.15 seconds, before the gym's echo), as
-    `side` gives them. Only as many as were reached when it ends early."""
-    found, start = [], 0
-    with closing(media.sound(file, sides=2)) as pieces:
+def whistle_sides(file, whistles, going=lambda: True, start=0, end=None):
+    """For the log, which side each whistle comes from: (all of it, its first 0.15 seconds, before the gym's echo), as `side`
+    gives them. Then its `spectrum` on the left and on the right. Only as many as were reached when it ends early."""
+    found, at_sample = [], 0
+    with closing(media.sound(file, sides=2, start=start, end=end)) as pieces:
         for piece in pieces:
-            while len(found) < len(whistles) and (at := round(whistles[len(found)].start * SR) - start) < piece.shape[1]:
+            while len(found) < len(whistles) and (at := round((whistles[len(found)].start - start) * SR) - at_sample) < piece.shape[1]:
                 # shortcut: a whistle across two pieces is measured on the first part only, join them if sides decide rallies
                 whistle = whistles[len(found)]
                 left, right = piece[:, at : at + round((whistle.end - whistle.start) * SR)]
                 first = round(0.15 * SR)
-                found.append((side(left, right, whistle.freq), side(left[:first], right[:first], whistle.freq)))
-            start += piece.shape[1]
+                found.append((side(left, right, whistle.freq), side(left[:first], right[:first], whistle.freq), np.stack([spectrum(left), spectrum(right)])))
+            at_sample += piece.shape[1]
             if len(found) == len(whistles) or not going():
                 break
     return found
 
 
-def analyse(file, say=lambda step, share=None: None):
-    """Every rally in a match, in order, and how many seconds of it were looked at: None for all of it."""
+def watch(file, start, end, seen):
+    """`media.movement`, kept beside the match: the same stretch of the same file is only watched once."""
+    kept = WORK / f"{name(Path(file))}.watched.npz"
+    try:
+        stat = os.stat(file)
+    except OSError:
+        return media.movement(file, seen=seen, start=start, end=end)
+    mark = [stat.st_size, stat.st_mtime_ns, 1]  # the 1: raise it when movement is measured another way
+    try:
+        with np.load(kept) as old:
+            times = old["times"]
+            if old["mark"].tolist() == mark and old["span"][0] <= start and (end or math.inf) <= old["span"][1]:
+                inside = (times >= start) & (times <= (end or math.inf))
+                log.info("Picture: kept from an earlier run")
+                return (times[inside].tolist(), old["moved"][inside].tolist()) if inside.any() else None
+    except (OSError, ValueError, KeyError, EOFError, zipfile.BadZipFile):
+        pass  # none kept yet, or unreadable: watch it
+    ended = False
+
+    def seeing(seconds):
+        nonlocal ended
+        ended = seen(seconds)
+        return ended
+
+    moved = media.movement(file, seen=seeing, start=start, end=end)
+    if moved:
+        # shortcut: one stretch kept for each match, the latest; keep several if ranges get swapped back and forth
+        upto = moved[0][-1] if ended else end or math.inf
+        try:
+            WORK.mkdir(parents=True, exist_ok=True)
+            np.savez(kept, mark=mark, span=[start, upto], times=moved[0], moved=moved[1])
+        except OSError as error:
+            log.info("Couldn't keep what was watched: %s", error)
+    return moved
+
+
+def keep_numbers(file, whistles, sides, moved):
+    """Everything the rallies were worked out from, in one file to send with the log. Numbers only: no sound, no picture."""
+    if not Path(file).is_file():
+        return
+    out = WORK / f"{name(Path(file))}.numbers.npz"
+    try:
+        WORK.mkdir(parents=True, exist_ok=True)
+        np.savez_compressed(
+            out,
+            whistles=np.array(whistles, dtype=float).reshape(-1, 4),
+            sides=np.array([found[:2] for found in sides], dtype=float).reshape(-1, 2),
+            spectra=np.array([found[2] for found in sides], dtype=np.float32),
+            times=moved[0] if moved else [],
+            moved=moved[1] if moved else [],
+        )
+        log.info("Numbers to send with this log: %s, in the work folder", out.name)
+    except OSError as error:
+        log.info("Couldn't save the numbers: %s", error)
+
+
+def analyse(file, say=lambda step, share=None: None, start=0, end=None):
+    """Every rally in a match, or between `start` and `end` seconds of it, in order. Also the stretch that was looked at,
+    as (from, to) seconds: None for the whole match."""
     parts, kept, heard = [], np.zeros(0, dtype=np.float32), 0
-    total, until = media.length(file), None
+    length, until = media.length(file), None
+    if length and start >= length:
+        raise ValueError(f"That range starts after the video ends, at {clock(length)}")
+    if length and end:
+        end = min(end, length)
+    total = (min(end or length, length) if length else end or 0) - start  # seconds to get through
 
     def reached(step, seconds):
-        say(step, seconds / total if total else None)
+        say(step, seconds / total if total > 0 else None)
 
     say(STEPS[2])
-    with closing(media.sound(file)) as pieces:  # ends ffmpeg at once when stopped early
+    with closing(media.sound(file, start=start, end=end)) as pieces:  # ends ffmpeg at once when stopped early
         for piece in pieces:
             heard += len(piece) / SR
             reached(STEPS[2], heard)
@@ -116,19 +180,20 @@ def analyse(file, say=lambda step, share=None: None):
             # Carry the samples the next frame still needs, so frames stay 13 ms apart across pieces
             kept = samples[len(parts[-1].freq) * HOP :]
             if enough.is_set():
-                total = until = heard
+                total, until = heard, start + heard
                 break
     if not parts:
         log.info("No sound in this video")
-        return [], None
+        return [], None if (start, end) == (0, None) else (start, end or length)
     whistles = find_whistles(*(np.concatenate(column) for column in zip(*parts)))
+    whistles = [whistle._replace(start=whistle.start + start, end=whistle.end + start) for whistle in whistles]
 
     def going():
         say(STEPS[2], 1)
         return until is not None or not enough.is_set()  # a press that already cut the listening short is used up
 
     try:
-        sides = whistle_sides(file, whistles, going)
+        sides = whistle_sides(file, whistles, going, start, end)
     except RuntimeError as error:  # only for the log: the match goes on without
         log.info("No sides: %s", error)
         sides = []
@@ -141,18 +206,19 @@ def analyse(file, say=lambda step, share=None: None):
 
     def seen(seconds):
         nonlocal until
-        reached(STEPS[3], seconds)
+        reached(STEPS[3], seconds - start)
         if enough.is_set():
             until = seconds
-        return until is not None and seconds >= until
+            return True
 
-    moved = media.movement(file, seen=seen)
+    moved = watch(file, start, until or end, seen)
     if until is not None:
-        log.info("Ended early: only the first %s", clock(until))
+        log.info("Ended early, at %s", clock(until))
         whistles = [whistle for whistle in whistles if whistle.end <= until]
+    keep_numbers(file, whistles, sides, moved)
     rallies = find_rallies(whistles, moved)
     log_match(whistles, moved, rallies)
-    return rallies, until
+    return rallies, None if (start, end, until) == (0, None, None) else (start, until or end or length)
 
 
 def fetch(source, say=lambda step, share=None: None, signed_in=False):
@@ -170,7 +236,7 @@ def name(file):
     return plain if file.parent == WORK else f"{plain}-{hashlib.sha256(str(file).encode()).hexdigest()[:8]}"
 
 
-def run(link, points, signed_in=False):
+def run(link, points, signed_in=False, start=0, end=None):
     logged = 0  # tenths of this step
 
     def say(step, share=None):
@@ -189,11 +255,12 @@ def run(link, points, signed_in=False):
                 log.info("  %d%%", logged * 10)
             job.update(step=step, share=share)
 
-    log.info("Match: %s, points played: %s, YouTube sign-in: %s", link if media.LINK.fullmatch(link) else Path(link).name, points, signed_in)
+    log.info("Match: %s, points played: %s, YouTube sign-in: %s, from %s to %s", link if media.LINK.fullmatch(link) else Path(link).name,
+             points, signed_in, clock(start), clock(end) if end else "the end")
     try:
         file, title = fetch(link, say, signed_in)
-        log.info("%s, %s", title, clock(media.length(file) or 0))
-        rallies, until = analyse(file, say)
+        log.info("%s, %s, %s", title, clock(media.length(file) or 0), media.picture(file))
+        rallies, span = analyse(file, say, start, end)
         top = rank(rallies)[:SHOWN]
         folder = WORK / name(file)
         folder.mkdir(parents=True, exist_ok=True)
@@ -209,7 +276,7 @@ def run(link, points, signed_in=False):
         with lock:
             if stop.is_set():  # pressed during the last clip
                 raise Stopped
-            job.update(status="done", step="", title=title, rallies=shown, found=len(rallies), points=points, until=until, file=str(file))
+            job.update(status="done", step="", title=title, rallies=shown, found=len(rallies), points=points, span=span, file=str(file))
         log.info("Done")
     except Stopped:
         log.info("Stopped")
@@ -225,13 +292,15 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
-    def send(self, code, body, kind="application/json"):
+    def send(self, code, body, kind="application/json", **more):
         if not isinstance(body, bytes):
             body = json.dumps(body).encode()
         self.send_response(code)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        for header, value in more.items():
+            self.send_header(header.replace("_", "-"), value)
         self.end_headers()
         self.wfile.write(body)
 
@@ -249,7 +318,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, {k: v for k, v in job.items() if k != "file"})
         clip = re.fullmatch(r"/clip/([\w-]{1,80})/(\d{5}\.mp4)", self.path)
         if clip and (WORK / clip[1] / clip[2]).is_file():
-            return self.send(200, (WORK / clip[1] / clip[2]).read_bytes(), "video/mp4")
+            whole = (WORK / clip[1] / clip[2]).read_bytes()
+            # The browser only lets a clip be skipped through if it can ask for a part of it
+            part = re.fullmatch(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
+            first, last = (int(part[1]), min(int(part[2] or len(whole)), len(whole) - 1)) if part else (0, -1)
+            if first <= last:
+                return self.send(206, whole[first : last + 1], "video/mp4", Content_Range=f"bytes {first}-{last}/{len(whole)}")
+            return self.send(200, whole, "video/mp4", Accept_Ranges="bytes")
         self.send(404, {"error": "not found"})
 
     def do_POST(self):
@@ -265,14 +340,18 @@ class Handler(BaseHTTPRequestHandler):
             link, points = str(body.get("link", "")).strip().strip('"'), body.get("points")
             if not media.LINK.fullmatch(link) and not os.path.isfile(link):
                 return self.send(400, {"error": "That isn't a YouTube link, or a video file on this computer"})
+            start, end = body.get("from") or 0, body.get("to")
+            day = 86400 if end is None else end
+            if not all(isinstance(at, (int, float)) for at in (start, day)) or not 0 <= start <= day - 1 <= 86400:
+                return self.send(400, {"error": "The range has to end after it starts"})
             with lock:
                 if job["status"] == "working":
                     return self.send(409, {"error": "Already working on a match"})
-                job.update(status="working", step="Starting", steps=STEPS if media.LINK.fullmatch(link) else STEPS[2:], share=None, rallies=[], error="", title="", points=None, found=0, until=None)
+                job.update(status="working", step="Starting", steps=STEPS if media.LINK.fullmatch(link) else STEPS[2:], share=None, rallies=[], error="", title="", points=None, found=0, span=None)
                 stop.clear()
                 enough.clear()
             points = points if isinstance(points, int) and 0 < points < 1000 else None
-            threading.Thread(target=run, args=(link, points, body.get("signin") is True), daemon=True).start()
+            threading.Thread(target=run, args=(link, points, body.get("signin") is True, start, end), daemon=True).start()
             return self.send(200, {})
         if self.path == "/stop":
             with lock:

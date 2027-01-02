@@ -20,8 +20,8 @@ Code: `courtclip/whistles.py` (sound to whistles), `courtclip/rallies.py` (whist
 - Each signal is named "serve", "end" or "other" by the likeliest reading of the whole match: what the picture shows around it,
   and how far it is from the whistles before it. A rally is 2 to 60 seconds; the pause between points is at least 4 and usually
   about 7.
-- **"Other" is the next court's ref**, or an extra toot. The gym has two courts and the camera hears both refs. Pitch, length and
-  loudness didn't tell them apart; what the players in the picture do does.
+- **"Other" is the next court's ref**, or an extra toot. The gym has two courts and the camera hears both refs. Pitch and length
+  didn't tell them apart; what the players in the picture do does.
 - A rally is a serve followed by an end. A whistle the camera didn't hear costs the rallies beside it, not the rest of the match.
 - A match starts on a serve and stops on an end whistle.
 
@@ -55,22 +55,23 @@ Two real matches from the same gym, one on each court, with the numbers taken fr
 - Where the picture gave a clear answer (very still, or clearly not), the names agreed with it 84% of the time.
 - Without the picture the count still came out close, but which gaps were called rallies was often wrong: pauses and rallies are
   about as long as each other.
+- **The side a whistle comes from doesn't tell the two courts apart** (Jan 2, on an 88-minute match where the other court's ref
+  stands on the far side): all 1009 whistles sounded within about 2 dB of the middle, in one heap. The camera's two
+  microphones are too close together. Loudness in that log was the whole gym's, not the whistle's own, so it said nothing either.
+- On that match 278 rallies were found for 226 points, and the two clips Mike checked were both wrong: one ended at a whistle
+  that didn't end the point, one ran past the end whistle to the next.
 - The count is touchy: the shortest whistle allowed (0.2 seconds) and the cost of leaving a whistle out were both set on these
   two matches.
 
 ## Not known yet
 
-- **Whether the side a whistle comes from tells the two courts apart.** In a stereo video, the other court's ref may be louder on
-  one side. It's in the log and decides nothing yet (Mike, Jan 1).
-  The camera points at one court, with the other beside it, left or right depending on the match. The right court's ref stands on its
-  right and the left court's ref on its left, so the two should sound from opposite sides (Mike, Jan 1). Which side is this court's
-  has to be worked out for each video: the side whose whistles go with the players freezing.
-- **Whether each of the top clips is a real rally.** Counts and one short stretch were checked, not the clips.
+- **Whether the whistle's own loudness or pitches tell the two courts apart.** Both are in the numbers file each run saves.
+- **Whether each of the top clips is a real rally.** Counts, one short stretch and two clips were checked, not the rest.
 - How it does at the other gym, and on the match with the three-hit rally. Three minutes of that match's sound were checked: the
   ref's whistles are there, long and loud, about 30 of them.
 - Whether "maybe two points" catches what it should: it hasn't been measured.
-- The measurements were made in a browser, on the same numbers the app works out from a downloaded file. The app's own reading of
-  a real match hasn't been compared with them.
+- The Jan 1 measurements were made in a browser, on the same numbers the app works out from a downloaded file. The app's own
+  reading of those two matches hasn't been compared with them.
 
 ## Wanted, not built
 

@@ -21,7 +21,7 @@ from test_whistles import sound
 
 def playing(pieces):
     """A stand-in for `media.sound`: the same pieces, in mono or the same on both sides."""
-    return lambda file, sides=1: (piece if sides == 1 else np.stack([piece, piece]) for piece in pieces)
+    return lambda file, sides=1, **stretch: (piece if sides == 1 else np.stack([piece, piece]) for piece in pieces)
 
 
 class Analyse(unittest.TestCase):
@@ -40,7 +40,7 @@ class Analyse(unittest.TestCase):
     def test_a_match_goes_on_without_sides(self):
         samples = sound(30, [(5, 0.5, 3700), (12, 0.5, 3700)])
 
-        def broken(file, sides=1):
+        def broken(file, sides=1, **stretch):
             if sides == 2:
                 raise RuntimeError("Couldn't read the sound of that video")
             return playing([samples])(file)
@@ -48,6 +48,61 @@ class Analyse(unittest.TestCase):
         with mock.patch.object(media, "sound", broken), mock.patch.object(media, "movement", return_value=None):
             rallies, _ = app.analyse("match.mp4")
         self.assertEqual(len(rallies), 1)
+
+    def test_a_stretch_of_a_match(self):
+        samples = sound(40, [(5, 0.5, 3700), (12, 0.5, 3700), (21.4, 0.5, 3700), (25.4, 0.5, 3700)])
+        asked = {}
+        with (
+            mock.patch.object(media, "length", return_value=3600),
+            mock.patch.object(media, "sound", lambda file, sides=1, **stretch: asked.update(stretch) or playing([samples])(file, sides)),
+            mock.patch.object(media, "movement", return_value=None),
+            self.assertLogs("courtclip", "INFO") as logged,
+        ):
+            rallies, span = app.analyse("match.mp4", start=600, end=640)
+        self.assertEqual((asked, span), ({"start": 600, "end": 640}, (600, 640)))
+        self.assertEqual([int(r.start) for r in rallies], [605, 621])  # counted from the start of the match
+        self.assertIn("10:05.0 0.5s", "\n".join(logged.output))
+
+    def test_a_stretch_past_the_end(self):
+        with mock.patch.object(media, "length", return_value=600), self.assertRaisesRegex(ValueError, "10:00"):
+            app.analyse("match.mp4", start=700)
+
+    def test_watching_is_kept_for_next_time(self):
+        calls = []
+
+        def movement(file, seen, start, end):
+            calls.append((start, end))
+            times = np.arange(start + 0.2, (end or 100) + 0.01, 0.2).tolist()
+            times = times[: next((i for i, at in enumerate(times) if seen(at)), len(times)) + 1]
+            return times, [0.5] * len(times)
+
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(app, "WORK", Path(folder)), mock.patch.object(media, "movement", movement):
+            match = Path(folder) / "match.mp4"
+            match.write_bytes(b"one")
+            whole = app.watch(match, 0, None, lambda s: False)
+            part = app.watch(match, 20, 30, lambda s: False)
+            self.assertEqual((calls, [round(at, 3) for at in (whole[0][-1], part[0][0], part[0][-1])]), ([(0, None)], [100, 20, 30]))
+            match.write_bytes(b"another match")
+            app.watch(match, 0, 50, lambda s: False)
+            app.watch(match, 40, None, lambda s: False)  # past what's kept
+            app.watch(match, 0, 80, lambda s: s >= 10)  # cut short: only what was watched is kept
+            app.watch(match, 0, 5, lambda s: False)
+            app.watch(match, 0, 50, lambda s: False)
+            (Path(folder) / "match.watched.npz").write_bytes(b"")  # CourtClip was closed while saving
+            app.watch(match, 0, 50, lambda s: False)
+        self.assertEqual(calls, [(0, None), (0, 50), (40, None), (0, 80), (0, 50), (0, 50)])
+
+    def test_numbers_are_kept_to_send(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(app, "WORK", Path(folder) / "work"):
+            match = Path(folder) / "match.mp4"
+            match.write_bytes(b"")
+            whistles = [Whistle(5.0, 5.5, 3700.0, 20.0), Whistle(12.0, 12.5, 3700.0, 20.0)]
+            app.keep_numbers(match, whistles, [(1.5, 2.0, np.zeros((2, 256)))], ([0.2, 0.4], [0.1, 0.3]))
+            app.keep_numbers(Path(folder) / "gone.mp4", whistles, [], None)
+            (kept,) = (Path(folder) / "work").iterdir()
+            with np.load(kept) as numbers:
+                shapes = {key: numbers[key].shape for key in numbers}
+        self.assertEqual(shapes, {"whistles": (2, 4), "sides": (1, 2), "spectra": (1, 2, 256), "times": (2,), "moved": (2,)})
 
     def test_no_sound(self):
         with mock.patch.object(media, "sound", playing([])):
@@ -59,7 +114,7 @@ class Analyse(unittest.TestCase):
         right = sound(20, [(8, 0.5, 3700), (15, 0.5, 3700)])
         whistles = [Whistle(t, t + 0.5, 3700.0, 20.0) for t in (3, 8, 15)]
         pieces = np.split(np.stack([left, right]), 2, axis=1)
-        with mock.patch.object(media, "sound", lambda file, sides: (piece for piece in pieces)):
+        with mock.patch.object(media, "sound", lambda file, sides, **stretch: (piece for piece in pieces)):
             sides = app.whistle_sides("match.mp4", whistles)
             self.assertEqual(len(app.whistle_sides("match.mp4", whistles, going=lambda: False)), 2)
         for number in (0, 1):  # the whole whistle, its first moment
@@ -90,7 +145,7 @@ class Progress(unittest.TestCase):
             with (
                 mock.patch.object(media, "length", return_value=total),
                 mock.patch.object(media, "sound", playing(one_minute)),
-                mock.patch.object(media, "movement", side_effect=lambda file, seen: [seen(60), None][1]),
+                mock.patch.object(media, "movement", side_effect=lambda file, seen, **stretch: [seen(60), None][1]),
             ):
                 app.analyse("match.mp4", lambda step, share=None: steps.append(share))
         self.assertEqual(steps, [None, 0.5, 1, None, 1] + [None] * 5)
@@ -115,8 +170,8 @@ class Stop(unittest.TestCase):
             elif step != at[0]:
                 app.enough.clear()
 
-        def movement(file, seen):
-            watched = next((s for s in range(1, 151) if seen(s)), 150)
+        def movement(file, seen, start, end):
+            watched = next((s for s in range(1, 151) if seen(s)), end or 150)
             self.assertEqual(watched, at[1])
 
         with (
@@ -128,8 +183,8 @@ class Stop(unittest.TestCase):
 
     def test_going_on_with_part_of_a_match(self):
         for step in ("Listening for whistles", "Watching for the serves"):
-            rallies, until = self.match((step, 60))
-            self.assertEqual(until, 60)
+            rallies, span = self.match((step, 60))
+            self.assertEqual(span, (0, 60))
             self.assertEqual([round(r.start) for r in rallies], [5, 22, 35], step)
 
     def test_buttons_while_cutting(self):
@@ -176,7 +231,7 @@ class Log(unittest.TestCase):
         self.assertEqual([app.clock(s) for s in (59.96, 61.25, 3725)], ["1:00.0", "1:01.2", "62:05.0"])
 
     def test_is_written_as_the_run_goes(self):
-        def analyse(file, say):
+        def analyse(file, say, *stretch):
             for share in (None, 0.05, 0.31, 0.35, 1, 1.2):
                 say(app.STEPS[3], share)
             raise RuntimeError("something weird")
@@ -211,11 +266,12 @@ class Page(unittest.TestCase):
         self.addCleanup(self.server.shutdown)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
-    def ask(self, method, path, body=None):
+    def ask(self, method, path, body=None, **more):
         page = HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
         self.addCleanup(page.close)
-        page.request(method, path, json.dumps(body), {"Host": f"127.0.0.1:{app.PORT}", "Content-Type": "application/json"})
-        return page.getresponse().status
+        page.request(method, path, json.dumps(body), {"Host": f"127.0.0.1:{app.PORT}", "Content-Type": "application/json", **more})
+        self.answer = page.getresponse()
+        return self.answer.status
 
     def test_a_video_file_on_this_computer(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -240,6 +296,14 @@ class Page(unittest.TestCase):
                 self.assertEqual(app.job["status"], "done", app.job["error"])
                 self.assertEqual(self.ask("GET", app.job["rallies"][0]["clip"]), 200)
 
+    def test_a_clip_can_be_skipped_through(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(app, "WORK", Path(folder)):
+            (Path(folder) / "match").mkdir()
+            (Path(folder) / "match" / "00010.mp4").write_bytes(b"0123456789")
+            for asked, status, body, says in (("bytes=2-5", 206, b"2345", "bytes 2-5/10"), ("bytes=7-", 206, b"789", "bytes 7-9/10"), ("bytes=20-", 200, b"0123456789", None), ("bytes=5-2", 200, b"0123456789", None)):
+                self.assertEqual(self.ask("GET", "/clip/match/00010.mp4", Range=asked), status)
+                self.assertEqual((self.answer.read(), self.answer.getheader("Content-Range")), (body, says))
+
     def test_same_file_name_in_two_folders_gets_two_names(self):
         self.assertNotEqual(app.name(Path("a/GX010001.mp4")), app.name(Path("b/GX010001.mp4")))
         self.assertEqual(app.name(app.WORK / "abcdefghijk.mp4"), "abcdefghijk")
@@ -260,6 +324,10 @@ class Page(unittest.TestCase):
             self.assertTrue(app.enough.is_set() and not app.stop.is_set())
             self.assertEqual(self.ask("POST", "/stop", {}), 200)
             self.assertTrue(app.stop.is_set())
+
+    def test_a_range_that_ends_before_it_starts_is_refused(self):
+        for stretch in ({"from": 60, "to": 30}, {"from": -1}, {"from": "60"}, {"to": [90]}, {"to": 0}, {"to": float("inf")}, {"from": 10**400}):
+            self.assertEqual(self.ask("POST", "/start", {"link": "https://youtu.be/abcdefghijk", **stretch}), 400, stretch)
 
     def test_sign_in_button(self):
         with mock.patch.object(signin, "start") as start:

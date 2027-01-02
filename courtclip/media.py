@@ -65,19 +65,34 @@ def download(link, folder, cookies=None, say=lambda step, share=None: None):
     return Path(info["requested_downloads"][0]["filepath"]), info.get("title") or info["id"]
 
 
+def _about(file):
+    return subprocess.run([FFMPEG, "-i", str(file)], capture_output=True).stderr.decode(errors="replace")
+
+
+def picture(file):
+    """What kind of picture the file holds, for the log: some kinds are much slower to watch."""
+    found = re.search(r"Video: ([^\n]*)", _about(file))
+    return found[1][:120] if found else "no picture"
+
+
+def _stretch(start, end):
+    # Before -i: ffmpeg jumps there instead of reading everything before it
+    return ["-ss", f"{start:.2f}", *(["-t", f"{end - start:.2f}"] if end else [])]
+
+
 def length(file):
     """Seconds of video, for the progress bars. None when the file doesn't say."""
-    about = subprocess.run([FFMPEG, "-i", str(file)], capture_output=True).stderr.decode(errors="replace")
+    about = _about(file)
     found = re.search(r"Duration: (\d+):(\d+):([\d.]+)", about)
     return int(found[1]) * 3600 + int(found[2]) * 60 + float(found[3]) if found else None
 
 
-def sound(file, seconds=60, sides=1):
+def sound(file, seconds=60, sides=1, start=0, end=None):
     """The match's sound as pieces of mono samples at SR, `seconds` at a time, so a 3-hour match never sits in memory whole.
-    With `sides=2` each piece is a row for the left and a row for the right."""
+    With `sides=2` each piece is a row for the left and a row for the right. Only from `start` to `end` seconds, if given."""
     want = SR * seconds * 4 * sides
     with subprocess.Popen(
-        [FFMPEG, "-v", "error", "-i", str(file), "-vn", "-ac", str(sides), "-ar", str(SR), "-f", "f32le", "-"], stdout=subprocess.PIPE
+        [FFMPEG, "-v", "error", *_stretch(start, end), "-i", str(file), "-vn", "-ac", str(sides), "-ar", str(SR), "-f", "f32le", "-"], stdout=subprocess.PIPE
     ) as ffmpeg:
         try:
             while piece := ffmpeg.stdout.read(want):
@@ -90,17 +105,18 @@ def sound(file, seconds=60, sides=1):
         raise RuntimeError("Couldn't read the sound of that video")
 
 
-def movement(file, each=0.2, seen=lambda seconds: False):
+def movement(file, each=0.2, seen=lambda seconds: False, start=0, end=None):
     """How much of the picture changes, five times a second: (times, share of the court's part of the picture that moved),
     or None for a file with no picture.
 
     The picture is shrunk to 160 by 90 and read in grey: enough to see twelve players stop and start.
     `seen` is told how many seconds into the match it has got, and ends the watching there by saying True.
+    Only from `start` to `end` seconds, if given; the times are still counted from the start of the match.
     """
     width, height = 160, 90
     times, moved, before, ended = [], [], None, False
     grey = f"fps={1 / each:g},scale={width}:{height},format=gray"
-    command = [FFMPEG, "-v", "fatal", "-i", str(file), "-an", "-vf", grey, "-f", "rawvideo", "-"]
+    command = [FFMPEG, "-v", "fatal", *_stretch(start, end), "-i", str(file), "-an", "-vf", grey, "-f", "rawvideo", "-"]
     with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as ffmpeg:
         try:
             while not ended:
@@ -110,7 +126,7 @@ def movement(file, each=0.2, seen=lambda seconds: False):
                 # The middle and bottom of the picture: the court, not the wall or the next court's far end
                 frame = np.frombuffer(raw, dtype=np.uint8).reshape(height, width)[28:86, 12:148].astype(np.int16)
                 if before is not None:
-                    times.append(len(times) * each + each)
+                    times.append(start + len(times) * each + each)
                     moved.append(float((np.abs(frame - before) > 22).mean()))
                     ended = seen(times[-1])
                 before = frame

@@ -27,6 +27,13 @@ between longest first and match order (Mike, Jan 1); each clip keeps its number,
 **Export N clips** saves the picked ones as vertical videos (`docs/spec/clips.md`). The page follows the computer's dark or light
 mode (this look: Mike, Jan 1).
 
+- **From** and **To** (optional, minutes and seconds into the video) work on only that stretch (Mike, Jan 2: the whole match takes
+  too long while rally finding is still being worked out). The page then says which stretch it covered instead of comparing with the
+  points played. Clips keep their times in the whole video.
+- What was watched is kept beside the match in `work`, so running the same stretch of the same file again, or a part of it, doesn't watch it again (Mike, Jan 2:
+  anything that makes it faster).
+- Each run also saves the numbers the rallies were worked out from, in `work`, to send with the log: every whistle with its
+  loudness, side and pitches, and how much the picture moved. Numbers only: no sound and no picture (Mike, Jan 2).
 - One match at a time.
 - While a match is worked on, the page shows a progress bar for each step (Mike, Jan 1): downloading the video and the sound,
   listening for whistles, watching for the serves, and cutting the clips. A video file skips the downloads.

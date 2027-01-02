@@ -23,7 +23,7 @@ class Whistle(NamedTuple):
     start: float
     end: float
     freq: float
-    level: float
+    level: float  # how loud the whistle itself is, dB: not the gym around it
 
 
 def frames(samples):
@@ -48,19 +48,27 @@ def side(left, right, freq):
     return float(10 * np.log10(at_left / at_right))
 
 
+def spectrum(samples, size=1024):
+    """How strong each pitch from 2 to 5 kHz is over a whole whistle, dB: two whistles of different makes don't look alike."""
+    samples = np.pad(samples, (0, max(0, size - len(samples))))
+    windows = np.lib.stride_tricks.sliding_window_view(samples, size)[:: size // 2]
+    power = (np.abs(np.fft.rfft(windows * np.hanning(size), axis=1)) ** 2).mean(axis=0)
+    return 10 * np.log10(power[round(2000 * size / SR) : round(5000 * size / SR)] + 1e-12)
+
+
 def find_whistles(freq, tone, band, level, low=3000, high=4500, min_tone=0.4, min_band=0.2, gap=0.1, shortest=0.2):
     """Runs of frames that sound like a whistle, joined when less than `gap` seconds apart.
 
     Anything shorter than `shortest` is dropped: in a gym that's a shoe squeaking, not a referee.
     """
-    runs = []
+    runs, own = [], level + 10 * np.log10(np.maximum(tone * band, 1e-12))
     for i in np.flatnonzero((tone > min_tone) & (band > min_band) & (freq >= low) & (freq <= high)):
         if runs and (i - runs[-1][-1]) * STEP < gap:
             runs[-1].append(i)
         else:
             runs.append([i])
     return [
-        Whistle(float(run[0] * STEP), float((run[-1] + 1) * STEP), float(np.median(freq[run])), float(np.max(level[run])))
+        Whistle(float(run[0] * STEP), float((run[-1] + 1) * STEP), float(np.median(freq[run])), float(np.max(own[run])))
         for run in runs
         if (run[-1] + 1 - run[0]) * STEP >= shortest
     ]
