@@ -26,7 +26,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import media, signin
+from . import media, signin, site
 from .rallies import find_rallies, label, rank, signals
 from .whistles import HOP, SR, Frames, find_whistles, frames, side, spectrum
 
@@ -47,7 +47,7 @@ KINDS = ("not_rally", "two_serves", "highlight", "blooper")  # ticked or not
 OLD_LABELS = {"good": {"starts": "good", "ends": "good"}, "late": {"starts": "late"}, "long": {"ends": "late"},
               "short": {"ends": "early"}, "not": {"not_rally": True}}
 
-job = {"steps": [], "status": "idle", "step": "", "share": None, "title": "", "rallies": [], "error": "", "points": None, "found": 0, "span": None, "ref": None, "asking": False}
+job = {"steps": [], "status": "idle", "step": "", "share": None, "title": "", "rallies": [], "error": "", "points": None, "found": 0, "span": None, "ref": None, "asking": False, "matches": []}
 lock = threading.Lock()
 log = logging.getLogger("courtclip")
 answered = threading.Event()  # the ref's box was drawn, or there's no ref to draw it around
@@ -342,7 +342,8 @@ def stretch_key(start, end):
     return f"{start:.1f}-{end:.1f}"
 
 
-def run(link, points, signed_in=False, start=0, end=None):
+def teller():
+    """What a run reports its steps with: to the page and the log, and where Stop is noticed."""
     logged = 0  # tenths of this step
 
     def say(step, share=None):
@@ -361,23 +362,104 @@ def run(link, points, signed_in=False, start=0, end=None):
                 log.info("  %d%%", logged * 10)
             job.update(step=step, share=share)
 
+    return say
+
+
+def ask_for_box(file):
+    """Waits for the ref's box on the page, the first time a match is run: it has to be there before the long watch."""
+    if asked_for_box(file):
+        return
+    answered.clear()
+    with lock:
+        job.update(file=str(file), asking=True)
+    log.info("Waiting for the ref's box")
+    try:
+        while not answered.wait(0.2):
+            if stop.is_set():
+                raise Stopped
+    finally:
+        with lock:
+            job["asking"] = False
+
+
+def send_matches(links, signed_in=False):
+    """Several matches for the review site: every download and every ref's box first, so the long part needs nobody,
+    then each match's rallies are found and sent. No clips are cut. One match failing doesn't stop the others."""
+    say = teller()
+    matches = [{"title": link, "note": "Waiting", "failed": False, "done": False} for link in links]
+
+    def note(at, **what):
+        matches[at].update(what)  # only this thread writes it; the page gets copies
+        with lock:
+            job["matches"] = [dict(match) for match in matches]
+
+    def each(step, todo):
+        for at, link in enumerate(links):
+            if matches[at]["failed"]:
+                continue
+            try:
+                todo(at, link)
+            except Stopped:
+                raise
+            except Exception as error:
+                log.exception("Match %d failed while %s", at + 1, step)
+                note(at, note=(str(error) or type(error).__name__)[:300], failed=True, done=True)
+
+    files = {}
+
+    def get(at, link):
+        note(at, note="Getting the video")
+        log.info("Match %d: getting the video", at + 1)
+        if not site.shows(site.video(link)):
+            raise RuntimeError("YouTube doesn't allow this video on other sites, or it's private: the review site couldn't show it")
+        files[at], title = fetch(link, say, signed_in)
+        note(at, title=title, note="Waiting for the ref's box")
+        log.info("Match %d: %s, %s, %s", at + 1, title, clock(media.length(files[at]) or 0), media.picture(files[at]))
+        ask_for_box(files[at])
+        with lock:
+            job["file"] = None  # its box is drawn: nothing on the page may change it during the long part
+        note(at, note="Ready")
+
+    def find(at, link):
+        note(at, note="Finding the rallies")
+        log.info("Match %d: finding the rallies", at + 1)
+        rallies, _ = analyse(files[at], say)
+        note(at, note="Sending")
+        added = site.send(site.video(link), [(rally.start, rally.end) for rally in rallies]) if rallies else 0  # the site takes no empty match
+        log.info("Match %d: %d rallies found, %d new on the site", at + 1, len(rallies), added)
+        note(at, note=f"{len(rallies)} rallies found, {added} new on the review site" if rallies else "No rallies found", done=True)
+
+    log.info("%d matches for the review site, YouTube sign-in: %s", len(links), signed_in)
+    try:
+        note(0)
+        each("getting it", get)
+        each("finding its rallies", find)
+        if stop.is_set():  # pressed during the last send
+            raise Stopped
+        with lock:
+            job.update(status="done", step="", title=f"{len(links)} {'match' if len(links) == 1 else 'matches'} for the review site", file=None)
+        log.info("Done")
+    except Stopped:
+        log.info("Stopped")
+        for at, match in enumerate(matches):
+            if not match["done"]:
+                note(at, note="Stopped")
+        with lock:
+            job.update(status="stopped", step="", file=None)
+    except Exception as error:  # the page shows it: a thread's error would otherwise be lost
+        log.exception("Failed")
+        with lock:
+            job.update(status="error", error=str(error)[:300], file=None)
+
+
+def run(link, points, signed_in=False, start=0, end=None):
+    say = teller()
     log.info("Match: %s, points played: %s, YouTube sign-in: %s, from %s to %s", link if media.LINK.fullmatch(link) else Path(link).name,
              points, signed_in, clock(start), clock(end) if end else "the end")
     try:
         file, title = fetch(link, say, signed_in)
         log.info("%s, %s, %s", title, clock(media.length(file) or 0), media.picture(file))
-        if not asked_for_box(file):  # the box has to be there before the long watch
-            answered.clear()
-            with lock:
-                job.update(file=str(file), asking=True)
-            log.info("Waiting for the ref's box")
-            try:
-                while not answered.wait(0.2):
-                    if stop.is_set():
-                        raise Stopped
-            finally:
-                with lock:
-                    job["asking"] = False
+        ask_for_box(file)
         rallies, span = analyse(file, say, start, end)
         top = rank(rallies)[:SHOWN]
         folder = WORK / name(file)
@@ -473,7 +555,17 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(400, {"error": "bad request"})
         if self.path == "/start":
             link, points = str(body.get("link", "")).strip().strip('"'), body.get("points")
-            if not media.LINK.fullmatch(link) and not os.path.isfile(link):
+            links = list(dict.fromkeys(link.split()))  # several, for the review site: each once
+            if body.get("send") is True:
+                if not links or len(links) > 50 or not all(media.LINK.fullmatch(one) for one in links):
+                    return self.send(400, {"error": "Only YouTube links can go to the review site, one on each line"})
+                try:
+                    site.settings()
+                except ValueError as error:
+                    return self.send(400, {"error": str(error)})
+            elif len(links) > 1 and all(media.LINK.fullmatch(one) for one in links):
+                return self.send(400, {"error": "Several matches at once only go to the review site: tick Send to the review site"})
+            if body.get("send") is not True and not media.LINK.fullmatch(link) and not os.path.isfile(link):
                 return self.send(400, {"error": "That isn't a YouTube link, or a video file on this computer"})
             start, end = body.get("from") or 0, body.get("to")
             day = 86400 if end is None else end
@@ -482,12 +574,25 @@ class Handler(BaseHTTPRequestHandler):
             with lock:
                 if job["status"] == "working":
                     return self.send(409, {"error": "Already working on a match"})
-                job.update(status="working", step="Starting", steps=STEPS if media.LINK.fullmatch(link) else STEPS[2:], share=None, rallies=[], error="", title="", points=None, found=0, span=None, ref=None, file=None, asking=False)
+                job.update(status="working", step="Starting", steps=STEPS[:4] if body.get("send") is True else STEPS if media.LINK.fullmatch(link) else STEPS[2:], share=None, rallies=[], error="", title="", points=None, found=0, span=None, ref=None, matches=[], file=None, asking=False)
                 stop.clear()
                 enough.clear()
             points = points if isinstance(points, int) and 0 < points < 1000 else None
-            threading.Thread(target=run, args=(link, points, body.get("signin") is True, start, end), daemon=True).start()
+            if body.get("send") is True:
+                threading.Thread(target=send_matches, args=(links, body.get("signin") is True), daemon=True).start()
+            else:
+                threading.Thread(target=run, args=(link, points, body.get("signin") is True, start, end), daemon=True).start()
             return self.send(200, {})
+        if self.path == "/answers":  # what people said on the review site, kept beside the matches to send with a log
+            try:
+                said = site.answers()
+            except (ValueError, RuntimeError, OSError, LookupError, TypeError) as error:  # the last two: an answer that isn't the site's
+                return self.send(400, {"error": str(error)[:300] or "The review site's answer couldn't be read"})
+            WORK.mkdir(parents=True, exist_ok=True)
+            (WORK / "review-answers.json").write_text(json.dumps(said, indent=1), encoding="utf-8")
+            count = sum(len(each) for each in said.values())
+            log.info("Review site: %d answers for %d matches", count, len(said))
+            return self.send(200, {"answers": count, "matches": len(said), "file": str(WORK / "review-answers.json")})
         if self.path == "/stop":
             with lock:
                 if job["status"] != "working":

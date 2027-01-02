@@ -1,0 +1,167 @@
+"""Sending matches to the review site, and reading its answers back. Made-up videos only."""
+import io
+import json
+import tempfile
+import threading
+import unittest
+import urllib.error
+from http.client import HTTPConnection
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+from courtclip import app, media, site
+
+ONE, TWO = "https://www.youtube.com/watch?v=aaaaaaaaaaa", "https://youtu.be/bbbbbbbbbbb"
+
+
+class Settings(unittest.TestCase):
+    def kept(self, text):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(site, "SETTINGS", Path(folder) / "site.json"):
+            if text is not None:
+                site.SETTINGS.write_text(text, encoding="utf-8")
+            return site.settings()
+
+    def test_the_address_and_key_are_read(self):
+        self.assertEqual(self.kept('{"url": "https://review.example/", "key": "made-up-key-0123456789"}'), ("https://review.example", "made-up-key-0123456789"))
+
+    def test_without_them_it_says_how_to_set_them(self):
+        for text in (None, "", "[]", '{"url": "https://review.example"}', '{"url": "http://review.example", "key": "made-up-key-0123456789"}',
+                     '{"url": "https://review.example/x?y", "key": "made-up-key-0123456789"}', '{"url": "https://review.example", "key": "short"}',
+                     '{"url": 5, "key": "made-up-key-0123456789"}'):
+            with self.subTest(text), self.assertRaisesRegex(ValueError, "site.json"):
+                self.kept(text)
+
+    def test_the_video_a_link_is_to(self):
+        self.assertEqual([site.video(link) for link in (ONE, TWO, "https://www.youtube.com/watch?rv=ddddddddddd&v=ccccccccccc&x=1")], ["aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc"])
+
+    def test_the_key_goes_to_the_site_only_and_its_refusal_is_passed_on(self):
+        asked = []
+
+        def urlopen(request, timeout):
+            asked.append((request.full_url, request.get_header("Authorization"), json.loads(request.data)))
+            self.assertNotIn("Authorization", request.headers)  # those headers follow a redirect to another site
+            if len(asked) == 2:
+                raise urllib.error.HTTPError(request.full_url, 401, "no", {}, io.BytesIO(b'{"error": "This link doesn\'t work."}'))
+            return io.BytesIO(b'{"added": 2}')
+
+        with mock.patch.object(site, "settings", return_value=("https://review.example", "made-up-key-0123456789")), mock.patch.object(site.urllib.request, "urlopen", urlopen):
+            self.assertEqual(site.send("aaaaaaaaaaa", [(10.04, 20), (30, 45.5)]), 2)
+            with self.assertRaisesRegex(RuntimeError, "This link doesn't work") as refused:
+                site.send("aaaaaaaaaaa", [(1, 2)])
+        self.assertEqual(asked[0], ("https://review.example/api/rpc", "Bearer made-up-key-0123456789", {"do": "send", "youtube": "aaaaaaaaaaa", "rallies": [[10.04, 20], [30, 45.5]]}))
+        self.assertNotIn("made-up-key", str(refused.exception))
+
+
+class Several(unittest.TestCase):
+    def setUp(self):
+        self.addCleanup(app.stop.clear)
+        job = mock.patch.dict(app.job, status="working", step="", matches=[])
+        job.start()
+        self.addCleanup(job.stop)
+
+    def run_them(self, shows=lambda video: True, fetch=None, rallies=None, send=None):
+        order, sent = [], []
+        rallies = [SimpleNamespace(start=10.0, end=20.0), SimpleNamespace(start=30.0, end=45.5)] if rallies is None else rallies
+
+        def default(link, say, signed_in):
+            if link == TWO:
+                raise RuntimeError("YouTube refused it")
+            return Path("one.mp4"), "Court 2 final"
+
+        def analyse(file, say):
+            order.append("found")
+            return rallies, None
+
+        with mock.patch.object(app, "fetch", fetch or default), mock.patch.object(app, "ask_for_box", lambda file: order.append("box")), \
+                mock.patch.object(app, "analyse", analyse), mock.patch.object(media, "length", return_value=60), mock.patch.object(media, "picture", return_value=""), \
+                mock.patch.object(site, "shows", shows), mock.patch.object(site, "send", send or (lambda video, times: sent.append((video, times)) or len(times))):
+            app.send_matches([ONE, TWO])
+        return order, sent
+
+    def test_each_refs_box_comes_before_any_match_is_watched_and_one_failing_leaves_the_other(self):
+        order, sent = self.run_them(fetch=lambda link, say, signed_in: (Path(site.video(link) + ".mp4"), "Court"))
+        self.assertEqual(order, ["box", "box", "found", "found"])
+        order, sent = self.run_them()
+        self.assertEqual((order, sent), (["box", "found"], [("aaaaaaaaaaa", [(10.0, 20.0), (30.0, 45.5)])]))
+        self.assertEqual(app.job["status"], "done")
+        self.assertEqual([(m["title"], m["note"], m["failed"]) for m in app.job["matches"]],
+                         [("Court 2 final", "2 rallies found, 2 new on the review site", False), (TWO, "YouTube refused it", True)])
+        self.assertIsNone(app.job["file"])
+
+    def test_a_video_other_sites_cant_show_isnt_downloaded(self):
+        fetched = []
+        order, sent = self.run_them(shows=lambda video: video != "aaaaaaaaaaa", fetch=lambda link, say, signed_in: fetched.append(link) or (Path("two.mp4"), "Court 1"))
+        self.assertEqual((fetched, [video for video, _ in sent]), ([TWO], ["bbbbbbbbbbb"]))
+        self.assertTrue(app.job["matches"][0]["failed"])
+        self.assertIn("other sites", app.job["matches"][0]["note"])
+
+    def test_stop_ends_all_of_them(self):
+        def fetch(link, say, signed_in):
+            app.stop.set()
+            say("Downloading the video")
+
+        order, sent = self.run_them(fetch=fetch)
+        self.assertEqual((app.job["status"], order, sent), ("stopped", [], []))
+        self.assertEqual([match["note"] for match in app.job["matches"]], ["Stopped", "Stopped"])
+
+    def test_stop_during_the_last_send_isnt_called_done(self):
+        self.run_them(fetch=lambda link, say, signed_in: (Path("one.mp4"), "Court"), send=lambda video, times: app.stop.set() or 2)
+        self.assertEqual(app.job["status"], "stopped")
+
+    def test_a_match_with_no_rallies_isnt_a_failure_and_isnt_sent(self):
+        order, sent = self.run_them(fetch=lambda link, say, signed_in: (Path("one.mp4"), "Court"), rallies=[])
+        self.assertEqual((sent, app.job["status"]), ([], "done"))
+        self.assertEqual([(match["note"], match["failed"]) for match in app.job["matches"]], [("No rallies found", False)] * 2)
+
+
+class Page(unittest.TestCase):
+    def setUp(self):
+        self.server = app.Server(("127.0.0.1", 0), app.Handler)
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        job = mock.patch.dict(app.job, status="idle")
+        job.start()
+        self.addCleanup(job.stop)
+
+    def ask(self, path, body):
+        page = HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+        self.addCleanup(page.close)
+        page.request("POST", path, json.dumps(body), {"Host": f"127.0.0.1:{app.PORT}", "Content-Type": "application/json"})
+        answer = page.getresponse()
+        return answer.status, json.load(answer)
+
+    def test_what_cant_be_sent_is_turned_away_before_anything_starts(self):
+        with mock.patch.object(site, "settings", return_value=("https://review.example", "made-up-key-0123456789")), mock.patch.object(app, "send_matches") as started:
+            self.assertEqual(self.ask("/start", {"link": f"{ONE}\n{TWO}"})[0], 400)  # several, and not for the site
+            self.assertEqual(self.ask("/start", {"link": f"{ONE}\nC:\\match.mp4", "send": True})[0], 400)  # a file can't be shown there
+            self.assertEqual(self.ask("/start", {"link": "", "send": True})[0], 400)
+        with mock.patch.object(site, "settings", side_effect=ValueError("save it in site.json")), mock.patch.object(app, "send_matches") as unset:
+            self.assertEqual(self.ask("/start", {"link": ONE, "send": True}), (400, {"error": "save it in site.json"}))
+        self.assertFalse(started.called or unset.called)
+        self.assertEqual(app.job["status"], "idle")
+
+    def test_several_links_start_once_each(self):
+        with mock.patch.object(site, "settings", return_value=("https://review.example", "made-up-key-0123456789")), mock.patch.object(app, "send_matches") as started:
+            self.assertEqual(self.ask("/start", {"link": f"{ONE}\n {TWO}\n{ONE}\n", "send": True, "signin": True})[0], 200)
+            for _ in range(100):
+                if started.called:
+                    break
+                threading.Event().wait(0.02)
+        started.assert_called_once_with([ONE, TWO], True)
+
+    def test_the_sites_answers_are_kept_beside_the_matches(self):
+        said = {"aaaaaaaaaaa": [{"start": 10, "end": 20, "rater": "someone", "ends": "late"}], "bbbbbbbbbbb": []}
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(app, "WORK", Path(folder) / ".work"), mock.patch.object(site, "answers", return_value=said):
+            status, answer = self.ask("/answers", {})
+            self.assertEqual((status, answer["answers"], answer["matches"]), (200, 1, 2))
+            self.assertEqual(json.loads((Path(folder) / ".work" / "review-answers.json").read_text(encoding="utf-8")), said)
+        with mock.patch.object(site, "answers", side_effect=RuntimeError("The review site said: no")):
+            self.assertEqual(self.ask("/answers", {}), (400, {"error": "The review site said: no"}))
+        with mock.patch.object(site, "ask", return_value={"something": "else"}):  # not the site's answer
+            self.assertEqual(self.ask("/answers", {})[0], 400)
+
+
+if __name__ == "__main__":
+    unittest.main()

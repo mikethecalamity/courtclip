@@ -23,7 +23,10 @@
   form .tick { display: flex; gap: 8px; margin: 0; align-items: center; color: var(--text); cursor: pointer; }
   .tick input { width: 20px; height: 20px; }
   #risk { margin: -12px 0 0; }
-  input[type=text], input[type=number] { font: inherit; width: 100%; height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--field); background: var(--bg); color: var(--text); }
+  textarea { display: block; height: auto !important; min-height: 44px; padding-block: 9px !important; resize: vertical; field-sizing: content; }
+  #matches { margin: 16px 0 0; padding: 0; list-style: none; max-width: 720px; } #matches li { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-top: 1px solid var(--line); }
+  #matches span:last-child { color: var(--dim); text-align: right; } #matches .failed span:last-child { color: var(--error); }
+  input[type=text], input[type=number], textarea { font: inherit; width: 100%; height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--field); background: var(--bg); color: var(--text); }
   input[type=range], input[type=checkbox] { accent-color: var(--accent); margin: 0; }
   button { font: inherit; font-weight: 500; height: 44px; padding: 0 20px; border-radius: 8px; border: 0; background: var(--accent); color: var(--on-accent); cursor: pointer; transition: opacity 150ms; }
   button:hover { opacity: .88; }
@@ -112,7 +115,7 @@
   <details id="setup" open>
   <summary>Match</summary>
   <form id="form">
-    <div><label for="link">Full match: a YouTube link, or a video file's path</label><input id="link" type="text" required spellcheck="false" autocomplete="off" aria-describedby="how"></div>
+    <div><label for="link">Full match: a YouTube link, or a video file's path</label><textarea id="link" rows="1" required spellcheck="false" autocomplete="off" aria-describedby="how"></textarea></div>
     <div><label for="from">From (optional)</label><input id="from" type="text" placeholder="0:00" pattern="\d+(:[0-5]\d){1,2}" title="Minutes and seconds into the video, like 12:30" autocomplete="off"></div>
     <div><label for="to">To (optional)</label><input id="to" type="text" placeholder="the end" pattern="\d+(:[0-5]\d){1,2}" title="Minutes and seconds into the video, like 25:00" autocomplete="off"></div>
     <div><label for="points">Points played (optional)</label><input id="points" type="number" min="1" max="999"></div>
@@ -123,6 +126,11 @@
       <button id="window" type="button" class="quiet">Sign in to YouTube</button>
     </div>
     <p id="risk">Only if YouTube refuses a link. YouTube can limit accounts used for downloading, so a spare account is safest</p>
+    <div class="tick">
+      <label class="tick"><input id="send" type="checkbox" aria-describedby="sending"> Send to the review site</label>
+      <button id="answers" type="button" class="quiet">Get the site's answers</button>
+    </div>
+    <p id="sending" class="small" style="margin: -12px 0 0">For several matches: one YouTube link on each line. You box each ref first, then it finds every match's rallies and sends them. No clips are cut here</p>
   </form>
   </details>
   <section id="result">
@@ -132,7 +140,8 @@
         <button id="keep" type="button" class="quiet">Use what's done so far</button>
         <button id="stop" type="button" class="quiet">Stop</button>
         <p id="note" role="status" aria-live="polite"></p>
-      </div></div>
+      </div>
+      <ul id="matches"></ul></div>
     <dl id="score" hidden>
       <div><dt>Rallies found</dt><dd class="tile" id="found"></dd></div>
       <div id="played"><dt>Points played</dt><dd class="tile" id="total"></dd></div>
@@ -237,10 +246,17 @@ function draw(state) {
   const working = state.status === "working", done = state.status === "done";
   $("version").textContent = state.version;  // which CourtClip is running: the same words start the log
   $("go").disabled = working;
-  $("title").hidden = $("score").hidden = !done;
+  const many = state.matches.length > 0;  // a run for the review site: a line for each match, no clips and no score
+  $("title").hidden = !done;
+  $("score").hidden = !done || many;
+  $("matches").replaceChildren(...state.matches.map((match) => {
+    const line = make("li", match.failed ? "failed" : "");
+    line.append(make("span", "", match.title), make("span", "", match.note));
+    return line;
+  }));
   $("working").hidden = !working;
   if (!working) { $("stop").disabled = false; $("note").textContent = ""; }
-  $("keep").hidden = !state.steps.slice(-3).includes(state.step);  // half a download is no use
+  $("keep").hidden = !state.steps.slice(many ? -2 : -3).includes(state.step);  // half a download is no use
   if (working) bars(state);
   // Asked once for each match, before the long watch; after that it's there to change
   $("ref").hidden = !state.asking && !(done && state.rallies.length);
@@ -254,6 +270,7 @@ function draw(state) {
   if (state.status === "stopped") status.textContent = "Stopped";
   if (working) { if (status.textContent !== doing) status.textContent = doing; }  // read aloud once a step, not at every percent
   else if (state.status === "error") status.textContent = state.error;
+  else if (done && many) { $("title").textContent = state.title; status.textContent = "Sent. People can rate them on the review site now."; }
   else if (done) {
     $("title").textContent = state.title;
     $("found").textContent = state.found;
@@ -359,9 +376,16 @@ $("form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const points = parseInt($("points").value, 10);
   $("go").disabled = true;
-  const answer = await post("/start", { link: $("link").value.trim(), points: points || null, from: seconds($("from").value) ?? 0, to: seconds($("to").value), signin: $("signin").checked });
+  const answer = await post("/start", { link: $("link").value.trim(), points: points || null, from: seconds($("from").value) ?? 0, to: seconds($("to").value), signin: $("signin").checked, send: $("send").checked });
   if (answer.ok) shown = "";
   else { $("go").disabled = false; $("status").className = "error"; $("status").textContent = answer.error; }
+});
+$("answers").addEventListener("click", async () => {
+  $("answers").disabled = true;
+  const answer = await post("/answers", {});
+  $("answers").disabled = false;
+  $("status").className = answer.ok ? "" : "error";
+  $("status").textContent = answer.ok ? `${answer.answers} answers for ${answer.matches} matches, saved in ${answer.file}` : answer.error;
 });
 async function end(button, body, doing) {
   $(button).disabled = true;

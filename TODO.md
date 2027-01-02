@@ -20,8 +20,8 @@ Open work, in order. Delete an item when it's done; what was built goes in its t
 5. An Instagram frame to drag and resize on the clip, in place of the Crop and Zoom sliders (`docs/spec/clips.md`, "Wanted").
 6. Find the ball, then start and end a clip by when it's inside the frame (`docs/spec/clips.md`, "Wanted").
 7. Crop that follows the play, instead of one setting by hand. It needs the ball too.
-8. The website is built (`review/`). Left: its database (Mike adds Neon in Vercel), then **Send to the site** in the app, with a
-   check that the video can be shown on other sites, and reading the answers back (`docs/spec/review.md`).
+8. The website is built and live (`review/`), and the app sends matches to it and reads its answers (`docs/spec/review.md`).
+   Left: use those answers to train.
 9. Scheduled Instagram posts.
 
 ## Before writing more rally finding from scratch

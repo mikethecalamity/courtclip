@@ -90,6 +90,14 @@ const does = {
     return { added: added.rowCount };
   },
 
+  // For the app: the matches here, and how far along each is
+  async matches() {
+    const { rows } = await pool.query(`
+      select m.youtube, m.gone, count(distinct r.id)::int rallies, count(a.rally) filter (where ${SAID})::int answers
+      from match m left join rally r on r.match = m.id left join answer a on a.rally = r.id group by m.id order by m.sent`);
+    return { matches: rows };
+  },
+
   // For the app: everything people have said about one match, by rally times
   async answers(body) {
     need(/^[A-Za-z0-9_-]{11}$/.test(body.youtube || ""), "That isn't a YouTube video.");
@@ -99,7 +107,7 @@ const does = {
     return { answers: rows };
   },
 };
-const OWNERS = ["send", "answers"];
+const OWNERS = ["send", "answers", "matches"];
 
 module.exports = async (req, res) => {
   try {

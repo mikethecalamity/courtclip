@@ -67,7 +67,16 @@ mode (this look: Mike, Jan 1).
   answer about a clip's end pauses the clip (Mike, Jan 2: more room, and nothing to watch past the end).
 - **Sort by: Not rated first**, and a count of clips not rated yet beside it (Mike, Jan 2: after a change to the rules, to
   see which clips are new). Answers are kept by a clip's start and end, so a clip that moved comes back without any.
-- One match at a time.
+- One match at a time, except for the review site. With **Send to the review site** ticked, the box takes several YouTube
+  links, one on each line (Mike, Jan 2: eight matches to start with, from two courts in two gyms). For every match
+  first, CourtClip checks YouTube allows the video on other sites, downloads it and waits for its ref's box; only then
+  does it find each match's rallies, which needs nobody, and send every rally's start and end to the site. No clips are
+  cut, and From, To and points played aren't used. A match that fails is marked in the list and the others go on. A
+  video file can't be sent: the site plays from YouTube.
+- **Get the site's answers** saves what people said there in `.work/review-answers.json`, by video and by rally start and
+  end, to send with a log.
+- The site's address and the app's key are kept in `.courtclip/site.json` in the user's home folder, beside the sign-in:
+  never in this repository, never in a log.
 - While a match is worked on, the page shows a progress bar for each step (Mike, Jan 1): downloading the video and the sound,
   listening for whistles, watching for the serves, and cutting the clips. A video file skips the downloads.
 - Two buttons show meanwhile (Mike, Jan 1). **Stop** gives up; a stopped download carries on from where it was if the same link is

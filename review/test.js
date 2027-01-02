@@ -31,6 +31,7 @@ test("a wrong or missing key gets nothing, and a rater's key can't send a match 
   assert.equal((await call({ do: "next", rater: person(1) }, "guess")).status, 401);
   assert.equal((await call({ do: "send", youtube: "aaaaaaaaaaa", rallies: [[1, 9]] })).status, 401);
   assert.equal((await call({ do: "answers", youtube: "aaaaaaaaaaa" })).status, 401);
+  assert.equal((await call({ do: "matches" })).status, 401);
   assert.equal((await call({ do: "next", rater: person(1) }, "rater-key-for-tests", "GET")).status, 405);
 });
 
@@ -49,6 +50,7 @@ test("an answer is only taken for a rally that person was handed, and can be tak
   assert.equal((await call({ do: "answer", rater: person(1), rally: rally.id, starts: "good", ends: "late", highlight: true })).status, 200);
   assert.deepEqual(await answers(), [{ start: 10, end: 20, rater: person(1), starts: "good", ends: "late", not_rally: false, two_serves: false, highlight: true, blooper: false }]);
   assert.deepEqual(await answers("bbbbbbbbbbb"), []);
+  assert.deepEqual((await call({ do: "matches" }, "owner-key-for-tests")).data, { matches: [{ youtube: "aaaaaaaaaaa", gone: false, rallies: 1, answers: 1 }] });
   assert.equal((await call({ do: "next", rater: person(1) })).data.rated, 1);
   await call({ do: "answer", rater: person(1), rally: rally.id });
   assert.deepEqual(await answers(), []);
