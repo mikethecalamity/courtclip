@@ -8,14 +8,16 @@ Code: `courtclip/app.py` (the page's server, and the `check` command), `courtcli
 
 Two parts (Mike, Jan 1):
 
-- **A desktop app** on Mike's computer does the work: it takes the match, cuts it into clips and uploads them by itself.
-- **A website**, like a shared Dropbox folder for the league, shows the uploaded clips. Players, admins, or whoever Mike lets in
-  review them there and flag the ones worth posting.
+- **A desktop app** on Mike's computer does the work: it takes the match, finds the rallies and sends their times to the website.
+- **A website**, like a shared Dropbox folder for the league, shows those rallies as clips. Players, admins, or whoever Mike lets in
+  review them there: they rate where each starts and ends, to train the rally finding, and flag the ones worth posting.
 
 ## Rules
 
 - **A person picks.** CourtClip ranks the rallies; people choose what's worth posting. Nothing is posted that nobody looked at.
-- **Only clips are uploaded**, never the full match.
+- **No video is uploaded** (Mike, Jan 2, replacing "only clips are uploaded"): the matches are public on YouTube already, so
+  the app sends only each rally's start and end, and the website plays that stretch of the YouTube video. A match from a
+  file on the computer can't be shown there.
 - Mike already builds with Next.js, Supabase and Vercel, so the website would use those.
 
 ## The page (built)
@@ -85,6 +87,13 @@ mode (this look: Mike, Jan 1).
 
 Not decided yet:
 
-- Who may see it: anyone with a link, or only people who sign in? The clips show real people.
+Decided (Mike, Jan 2):
+
+- Only people Mike invites get in, all adults. They sign in.
+- It has the same viewer and buttons as the app's page, one clip at a time.
+- Each person's answers are kept apart, so a clip three people rated the same way counts for more than one rating.
+- It is wanted sooner, to get clips rated faster than one person can. It is built once the app's page layout has settled.
+
+Still open:
+
 - What a flag means: one flag is enough to post, or Mike still approves?
-- Where the clips are stored, and for how long.

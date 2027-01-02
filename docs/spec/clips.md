@@ -17,7 +17,7 @@ Code: `courtclip/media.py` (downloading, reading the sound, cutting), `courtclip
 - **Each picked clip shows a frame of exactly what the export keeps.** The sums in `courtclip/page.html`'s CSS must stay the same
   as `cut_vertical` in `courtclip/media.py`.
 - **Scheduled Instagram posts** are wanted (Mike, Jan 1), not built. Until then, Meta Business Suite schedules posts for free.
-- The full match stays on Mike's computer. Clips go to the website once it exists (`docs/spec/review.md`). Neither ever goes in the
+- The full match stays on Mike's computer. Only rally times go to the website once it exists (`docs/spec/review.md`). Neither a match nor a clip ever goes in the
   repository (`SPEC.md`, "Decisions to keep").
 
 ## Wanted, not built

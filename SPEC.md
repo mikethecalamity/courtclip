@@ -36,8 +36,8 @@ short stretch (`docs/spec/detection.md`, "What was measured").
 - **For the whole league, not one player** (Mike, Jan 1). Both teams count the same.
 - **Five good clips from a match is a win, and time doesn't matter** (Mike, Jan 1). Processing may take as long as the match itself.
 - **Even just cutting a match into rallies helps** (Mike, Jan 1). So that comes first, and ranking after.
-- **A desktop app and a website** (Mike, Jan 1). The app on Mike's computer cuts a match into clips and uploads them by itself; on the
-  website, players and admins review them and flag the ones worth posting (`docs/spec/review.md`). The app comes first, with a page of
+- **A desktop app and a website** (Mike, Jan 1). The app on Mike's computer finds a match's rallies and sends their times; on the
+  website, players and admins rate and flag them as clips played from YouTube (`docs/spec/review.md`). The app comes first, with a page of
   its own, so finding and cutting stay apart from the page.
 - **The name is CourtClip**, one word, singular (Mike, Jan 1).
 - **This repository is public.** No video, sound or pictures from real games in it, and made-up names only.
