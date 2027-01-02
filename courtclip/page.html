@@ -212,10 +212,12 @@ function draw(state) {
     pick.append(box, "Pick");
     meta.append(make("div", "tile", `${Math.round(rally.end - rally.start)}s`), when, pick);
     const said = [];
+    // What's kept is good, early or late for each; the words on the buttons say what that looks like
+    const words = { starts: [["good", "Good"], ["early", "Too early"], ["late", "Mid-rally"]], ends: [["good", "Good"], ["early", "Cut off"], ["late", "Runs on"]] };
     for (const [part, legend] of [["starts", "Start"], ["ends", "End"]]) {
       const judge = make("fieldset", "judge");
       judge.append(make("legend", "", legend));
-      for (const [value, text] of [["good", "Good"], ["early", "Early"], ["late", "Late"]]) {
+      for (const [value, text] of words[part]) {
         const option = make("label", "");
         const radio = Object.assign(make("input", ""), { type: "radio", name: part + i, value, checked: rally[part] === value });
         // One at a time for each clip, so the page ends on the answer that was kept last
