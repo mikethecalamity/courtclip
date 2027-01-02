@@ -92,7 +92,7 @@ mode (this look: Mike, Jan 1).
   - YouTube can limit accounts used for downloading, so a spare account is safest.
   - Worked on Mike's computer on Jan 1: signed in with the Chrome window, and the download started.
 
-## The website (built in `review/`, not yet live)
+## The website (built in `review/`; live, without its database yet)
 
 Decided (Mike, Jan 2):
 
@@ -101,7 +101,8 @@ Decided (Mike, Jan 2):
   anyway). Sending matches and reading the answers take a second key that only the app has.
 - It has the same viewer and buttons as the app's page, one clip at a time, and works on a phone: the clip on top, every
   button under it, nothing to scroll. It has no box for a link and no ref's box: matches are set up in the app.
-- It is called CourtClip Review, on a Vercel project named `courtclip` (Mike, Jan 2). `courtclip.vercel.app` was taken.
+- It is called CourtClip Review, at `courtclip-review.vercel.app`, on a Vercel project named `courtclip` (Mike, Jan 2).
+  `courtclip.vercel.app` was taken.
   Supabase was dropped: its free plan allows two projects and Mike's two are in use.
 - It is only for reviewing (Mike, Jan 2): no Pick box, no crop, zoom or export. Picking clips and cutting them for
   Instagram stay in the app.
