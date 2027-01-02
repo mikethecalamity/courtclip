@@ -96,7 +96,10 @@ Decided (Mike, Jan 2):
 - Only people Mike invites get in, all adults. They sign in.
 - It has the same viewer and buttons as the app's page, one clip at a time.
 - Each person's answers are kept apart, so a clip three people rated the same way counts for more than one rating.
-- It is wanted sooner, to get clips rated faster than one person can. It is built once the app's page layout has settled.
+- It is wanted now (Mike, Jan 2): the first rule learned from ratings came only once there were more of them, and the
+  stronger form of it waits for a second gym. More rated clips from more gyms is what's missing.
+- A person doesn't pick a match: they are handed one rally at a time, from any of the matches sent in, and answer the
+  buttons for it (Mike, Jan 2). Rallies with the fewest answers come first, and nobody gets the same one twice.
 
 Still open:
 
