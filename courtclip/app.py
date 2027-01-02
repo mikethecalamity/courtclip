@@ -53,7 +53,8 @@ KINDS = ("not_rally", "two_serves", "highlight", "blooper")  # ticked or not
 OLD_LABELS = {"good": {"starts": "good", "ends": "good"}, "late": {"starts": "late"}, "long": {"ends": "late"},
               "short": {"ends": "early"}, "not": {"not_rally": True}}
 
-job = {"steps": [], "status": "idle", "step": "", "share": None, "title": "", "rallies": [], "error": "", "points": None, "found": 0, "span": None, "ref": None, "asking": False, "matches": []}
+job = {"steps": [], "status": "idle", "step": "", "share": None, "title": "", "rallies": [], "error": "", "points": None, "found": 0, "span": None, "ref": None, "asking": False, "matches": [], "adding": False}
+more = []  # links sent while several matches are being run: they join that run. Touched only with `lock` held
 lock = threading.Lock()
 log = logging.getLogger("courtclip")
 answered = threading.Event()  # the ref's box was drawn, or there's no ref to draw it around
@@ -455,8 +456,10 @@ def send_matches(links, signed_in=False):
     arrived asks for its ref's box; and each one with a box has its rallies found and sent, one at a time, since
     watching takes the whole graphics card. No clips are cut. One match failing doesn't stop the others."""
     say = teller()
+    links = list(links)
     matches = [{"title": link, "note": "Waiting", "failed": False, "done": False} for link in links]
     files, arrived, boxed = {}, queue.SimpleQueue(), queue.SimpleQueue()
+    asked = sent = found = 0  # matches through each of the three: downloaded and asked about, given to the finder, done there
 
     def note(at, **what):
         with lock:
@@ -489,7 +492,9 @@ def send_matches(links, signed_in=False):
             arrived.put(at)
 
     def find():
+        nonlocal found
         while (at := boxed.get()) is not None:
+            found += 1
             if stop.is_set():
                 continue
             try:
@@ -516,21 +521,34 @@ def send_matches(links, signed_in=False):
             with ThreadPoolExecutor(1) as getting:  # one at a time (Mike, Jan 2): YouTube may slow or refuse more
                 for at, link in enumerate(links):
                     getting.submit(get, at, link)
-                for _ in links:
-                    while True:
-                        if stop.is_set():
-                            raise Stopped
-                        try:
-                            at = arrived.get(timeout=0.2)
+                while True:
+                    with lock:  # matches added on the page join in, until the last one here is done
+                        have = {site.video(link) for link in links}
+                        new = list({site.video(link): link for link in more if site.video(link) not in have}.values())
+                        more.clear()
+                        if not new and asked == len(links) and found == sent:
+                            job["adding"] = False
                             break
-                        except queue.Empty:
-                            pass
+                        matches.extend({"title": link, "note": "Waiting", "failed": False, "done": False} for link in new)
+                    for link in new:
+                        log.info("Match %d added to this run", len(links) + 1)
+                        links.append(link)
+                        note(len(links) - 1)
+                        getting.submit(get, len(links) - 1, link)
+                    if stop.is_set():
+                        raise Stopped
+                    try:
+                        at = arrived.get(timeout=0.2)
+                    except queue.Empty:
+                        continue
+                    asked += 1
                     if at in files:
                         note(at, note="Draw the ref's box")
                         ask_for_box(files[at])
                         with lock:
                             job["file"] = None  # its box is drawn: nothing on the page may change it during the long part
                         note(at, note="Waiting its turn")
+                        sent += 1
                         boxed.put(at)
         finally:
             boxed.put(None)
@@ -551,6 +569,10 @@ def send_matches(links, signed_in=False):
         log.exception("Failed")
         with lock:
             job.update(status="error", error=str(error)[:300], file=None)
+    finally:
+        with lock:
+            job["adding"] = False
+            more.clear()
 
 
 def run(link, points, signed_in=False, start=0, end=None):
@@ -691,9 +713,12 @@ class Handler(BaseHTTPRequestHandler):
             if not all(isinstance(at, (int, float)) for at in (start, day)) or not 0 <= start <= day - 1 <= 86400:
                 return self.send(400, {"error": "The range has to end after it starts"})
             with lock:
+                if job["status"] == "working" and job["adding"] and body.get("send") is True:
+                    more.extend(links)  # they join the run that's going
+                    return self.send(200, {"added": len(links)})
                 if job["status"] == "working":
-                    return self.send(409, {"error": "Already working on a match"})
-                job.update(status="working", step="Getting the videos" if body.get("send") is True else "Starting", steps=STEPS[2:4] if body.get("send") is True else STEPS if media.LINK.fullmatch(link) else STEPS[2:], share=None, rallies=[], error="", title="", points=None, found=0, span=None, ref=None, matches=[], file=None, asking=False)
+                    return self.send(409, {"error": "Already working. To add matches to this run, tick Send to the review site" if job["adding"] else "Already working on a match"})
+                job.update(status="working", step="Getting the videos" if body.get("send") is True else "Starting", steps=STEPS[2:4] if body.get("send") is True else STEPS if media.LINK.fullmatch(link) else STEPS[2:], share=None, rallies=[], error="", adding=body.get("send") is True, title="", points=None, found=0, span=None, ref=None, matches=[], file=None, asking=False)
                 stop.clear()
                 enough.clear()
             points = points if isinstance(points, int) and 0 < points < 1000 else None

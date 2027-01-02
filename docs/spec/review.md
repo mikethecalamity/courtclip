@@ -72,7 +72,8 @@ mode (this look: Mike, Jan 1).
   drawn). The videos download one after another (Mike, Jan 2), after a check that YouTube allows each on other sites. Each video that has
   arrived asks for its ref's box, one after another. Each match with a box has its rallies found and every rally's
   start and end sent to the site, one match at a time: watching takes the whole graphics card, and listening is a few
-  seconds. The list shows where each match stands. No clips are cut. A match that fails is marked in the list and the
+  seconds. More links can be sent while
+  it runs, and they join the same run (Mike, Jan 2). The list shows where each match stands. No clips are cut. A match that fails is marked in the list and the
   others go on. A video file can't be sent: the site plays from YouTube.
 - The picture for a ref's box is asked for at a new address every time. The same address made the browser keep the
   last match's picture (Mike, Jan 2: the second match showed the first one's gym).

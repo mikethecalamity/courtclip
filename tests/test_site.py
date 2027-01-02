@@ -142,6 +142,20 @@ class Several(unittest.TestCase):
                 self.assertIs(app.job["asking"], False)
         self.assertTrue(asked[0] and asked[1] and asked[0] != asked[1], asked)
 
+    def test_a_match_added_while_the_first_is_watched_joins_the_run(self):
+        sent = []
+
+        def analyse(file, say):
+            with app.lock:
+                app.more.extend([TWO, ONE, "https://youtu.be/bbbbbbbbbbb?t=9"])  # what the page adds: one new video, written twice, and one already here
+            return [SimpleNamespace(start=10.0, end=20.0)], None
+
+        with mock.patch.object(app, "fetch", lambda link, say, signed_in: (Path(site.video(link) + ".mp4"), "Court")), mock.patch.object(app, "ask_for_box", lambda file: None), \
+                mock.patch.object(app, "analyse", analyse), mock.patch.object(media, "length", return_value=60), mock.patch.object(media, "picture", return_value=""), \
+                mock.patch.object(site, "shows", return_value=True), mock.patch.object(site, "send", lambda video, times: sent.append(video) or 1), mock.patch.dict(app.job, adding=True):
+            app.send_matches([ONE])
+            self.assertEqual((sent, len(app.job["matches"]), app.job["status"], app.job["adding"], app.more), (["aaaaaaaaaaa", "bbbbbbbbbbb"], 2, "done", False, []))
+
     def test_stop_ends_all_of_them(self):
         def fetch(link, say, signed_in):
             app.stop.set()
@@ -187,6 +201,16 @@ class Page(unittest.TestCase):
             self.assertEqual(self.ask("/start", {"link": ONE, "send": True}), (400, {"error": "save it in site.json"}))
         self.assertFalse(started.called or unset.called)
         self.assertEqual(app.job["status"], "idle")
+
+    def test_links_sent_during_a_run_for_the_site_join_it_and_nothing_else_does(self):
+        self.addCleanup(app.more.clear)
+        with mock.patch.object(site, "settings", return_value=("https://review.example", "made-up-key-0123456789")), mock.patch.object(app, "send_matches") as started, \
+                mock.patch.dict(app.job, status="working", adding=True):
+            self.assertEqual(self.ask("/start", {"link": TWO, "send": True}), (200, {"added": 1}))
+            self.assertEqual((self.ask("/start", {"link": ONE})[0], app.more), (409, [TWO]))
+            app.job["adding"] = False  # a single match is being run
+            self.assertEqual((self.ask("/start", {"link": ONE, "send": True})[0], app.more), (409, [TWO]))
+        self.assertFalse(started.called)
 
     def test_several_links_start_once_each(self):
         with mock.patch.object(site, "settings", return_value=("https://review.example", "made-up-key-0123456789")), mock.patch.object(app, "send_matches") as started:
