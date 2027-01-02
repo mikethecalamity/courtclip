@@ -54,19 +54,15 @@
   #list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
   /* One at a time: big enough to see the play without going full screen, small enough that its buttons stay on screen */
   #stage:has(.one) { display: flex; justify-content: center; align-items: center; gap: 12px; }
-  #list.one { display: block; min-width: 0; flex: 0 1 max(min(100%, 640px), min(1120px, (100vh - 340px) * var(--shape, 1.7778))); }
+  #list.one { display: block; min-width: 0; flex: 0 1 max(min(100%, 640px), min(1120px, (100vh - 380px) * var(--shape, 1.7778))); }
   #list.one .card { display: none; }
-  /* Start and End on the left, Also on the right: two rows under the clip, not three */
-  #list.one .card.current { display: grid; grid-template-columns: 1fr auto; }
-  #list.one .view, #list.one .meta { grid-column: 1 / -1; }
-  #list.one .judge:last-child { grid-column: 2; grid-row: 3 / 5; align-self: start; max-width: 300px; }
+  #list.one .card.current { display: block; }
   #stage > button { flex: none; width: 48px; height: 96px; padding: 0; font-size: 32px; line-height: 1; }
   #stage > [aria-disabled=true] { color: var(--dim); cursor: default; }
   #place { margin-left: 16px; color: var(--dim); }
   @media (max-width: 720px) {
     #stage:has(.one) { flex-wrap: wrap; } #list.one { flex-basis: 100%; order: -1; }
     #stage > button { width: 112px; height: 44px; }
-    #list.one .card.current { display: block; }
   }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
   .card:has(.pick :checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
@@ -79,9 +75,18 @@
   .meta { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
   .meta .tile { min-width: 56px; padding: 0 8px; font-size: 20px; line-height: 32px; }
   .when { flex: 1; } .doubt { display: block; color: var(--text); font-weight: 500; }
-  .judge { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 0 16px 12px; border: 0; }
-  .judge legend { float: left; width: 44px; padding: 0; font-size: 14px; color: var(--dim); }
-  .judge label { display: flex; align-items: center; min-height: 36px; padding: 0 12px; border: 1px solid var(--field); border-radius: 8px; color: var(--text); cursor: pointer; }
+  /* Four questions, every button the same size and in line. On a phone: Start, End, then the two pairs side by side.
+     All of it has to fit under the clip without scrolling */
+  .judges { display: grid; grid-template: "start start" "end end" "wrong post" / 1fr 1fr; gap: 12px 16px; padding: 0 16px 16px; }
+  .judge { min-width: 0; margin: 0; padding: 0; border: 0; }
+  .judge:nth-child(1) { grid-area: start; } .judge:nth-child(2) { grid-area: end; } .judge:nth-child(3) { grid-area: wrong; } .judge:nth-child(4) { grid-area: post; }
+  .judge legend { padding: 0; margin-bottom: 4px; font-size: 14px; line-height: 20px; color: var(--dim); }
+  .judge .row { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
+  .judge label { display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 4px; font-size: 14px; line-height: 16px; text-align: center; border: 1px solid var(--field); border-radius: 8px; color: var(--text); cursor: pointer; }
+  @media (min-width: 721px) {  /* room beside: the start and the end on the left, a line, the two pairs on the right */
+    #list.one .judges { grid-template: "start wrong" "end post" / 3fr 2fr; column-gap: 24px; }
+    #list.one .judge:nth-child(n+3) { padding-left: 24px; border-left: 1px solid var(--line); }
+  }
   .judge input { position: absolute; opacity: 0; }
   .judge label:has(:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
   .judge label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -282,8 +287,8 @@ function draw(state) {
     // What's kept is good, early or late for each; the words on the buttons say what that looks like
     const words = { starts: [["good", "Good"], ["early", "Too early"], ["late", "Mid-rally"]], ends: [["good", "Good"], ["early", "Cut off"], ["late", "Runs long"]] };
     for (const [part, legend] of [["starts", "Start"], ["ends", "End"]]) {
-      const judge = make("fieldset", "judge");
-      judge.append(make("legend", "", legend));
+      const judge = make("fieldset", "judge"), row = make("div", "row");
+      judge.append(make("legend", "", legend), row);
       for (const [value, text] of words[part]) {
         const option = make("label", "");
         const radio = Object.assign(make("input", ""), { type: "radio", name: part + i, value, checked: rally[part] === value });
@@ -305,13 +310,16 @@ function draw(state) {
         radio.addEventListener("click", () => { if (chosen && rally[part] === value) say(null); chosen = false; });
         radio.addEventListener("keydown", (event) => { if ((event.key === "Delete" || event.key === "Backspace") && rally[part] === value) say(null); });
         option.append(radio, text);
-        judge.append(option);
+        row.append(option);
       }
       said.push(judge);
     }
-    const kind = make("fieldset", "judge");
-    kind.append(make("legend", "", "Also"));
-    for (const [key, text] of [["not_rally", "Not a rally"], ["two_serves", "Two serves"], ["highlight", "Highlight"], ["blooper", "Blooper"]]) {
+    // Tick any that fit. The first pair says the clip itself is wrong, the second that it's worth showing
+    for (const [legend, key, text] of [["Wrong clip", "not_rally", "Not a rally"], ["", "two_serves", "Two serves"], ["Worth posting", "highlight", "Highlight"], ["", "blooper", "Blooper"]]) {
+      if (legend) {
+        said.push(make("fieldset", "judge"));
+        said.at(-1).append(make("legend", "", legend), make("div", "row"));
+      }
       const option = make("label", "");
       const box = Object.assign(make("input", ""), { type: "checkbox", checked: !!rally[key] });
       box.addEventListener("change", async () => {
@@ -319,9 +327,11 @@ function draw(state) {
         if (!answer.ok) { box.checked = !box.checked; $("exported").textContent = answer.error; }
       });
       option.append(box, text);
-      kind.append(option);
+      said.at(-1).lastChild.append(option);
     }
-    item.append(view, meta, ...said, kind);
+    const judges = make("div", "judges");
+    judges.append(...said);
+    item.append(view, meta, judges);
     list.append(item);
     clips.push(rally);
   });

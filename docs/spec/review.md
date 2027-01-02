@@ -43,13 +43,16 @@ mode (this look: Mike, Jan 1).
   say it plainly: a start is Good, Too early or Mid-rally, an end is Good, Cut off or Runs long (Mike, Jan 2: most clips
   start fine and end wrong, a few start mid-rally or seconds before the serve). A start is Early when the clip begins well before the serve and Late when it
   begins mid-rally; an end is Early when the clip stops before the point is over and Late when it runs on. A second click, or Delete, takes an answer
-  back. They can also tick **Not a rally**, **Two serves** (Mike, Jan 2: a few clips run through
-  the end of a point into the next serve), **Highlight** or **Blooper**. It's to teach a model. What was said is kept beside
+  back. They can also tick, under **Wrong clip**, **Not a rally** or **Two serves** (Mike, Jan 2: a few clips run through
+  the end of a point into the next serve), and under **Worth posting**, **Highlight** or **Blooper** (Mike, Jan 2: those
+  go in pairs, and "Also" said nothing). Every button is the same size and in line. On a wide screen Start and End are
+  left of a line and the two pairs right of it; on a phone Start, End, then the pairs side by side, so the clip and
+  every button fit on one screen without scrolling. It's to teach a model. What was said is kept beside
   the match in `.work`, as the stretch's times and what was chosen, and shows again the next time that stretch comes up as a
   clip. It's in the log too. Label files from before start and end were asked apart are read as they were meant.
 - Clips show **one at a time** (Mike, Jan 2: a small clip is too small to judge and full screen hides the buttons): one clip
   about as big as the window allows with its buttons still on screen, and arrows for the previous and next clip at its
-  sides (Mike, Jan 2: under it they were cut off). Start and End sit left under the clip, Also right. Previous and Next play
+  sides (Mike, Jan 2: under it they were cut off). Previous and Next play
   the clip that comes up. **Show: All** brings back the grid. Picks and answers stay when the view changes.
 - **Mark your ref** (Mike, Jan 2: the camera doesn't move, so one box drawn on a still does for the whole match). The
   first time a match is run, CourtClip stops after the download, shows a picture from the match and waits for a box
@@ -94,7 +97,10 @@ mode (this look: Mike, Jan 1).
 Decided (Mike, Jan 2):
 
 - Only people Mike invites get in, all adults. They sign in.
-- It has the same viewer and buttons as the app's page, one clip at a time.
+- It has the same viewer and buttons as the app's page, one clip at a time, and works on a phone: the clip on top, every
+  button under it, nothing to scroll. It has no box for a link and no ref's box: matches are set up in the app.
+- It lives in this repository, which Mike will make private, as a part of its own beside the app: `courtclip/` stays the
+  app on Mike's computer, the website gets its own folder.
 - Each person's answers are kept apart, so a clip three people rated the same way counts for more than one rating.
 - It is wanted now (Mike, Jan 2): the first rule learned from ratings came only once there were more of them, and the
   stronger form of it waits for a second gym. More rated clips from more gyms is what's missing.
