@@ -70,7 +70,11 @@ Two real matches from the same gym, one on each court, with the numbers taken fr
   changed 5 right clips: one reading of the whole match means a small change far away moves a clip.
 - How much the picture moves in the seconds around a whistle is no different for a real end and a wrong one: players walk
   between points too. Telling them apart needs more from the picture than how much of it changes. Which parts of it move is
-  now recorded, to try exactly that (Mike, Jan 2); nothing measured yet.
+  now recorded (Mike, Jan 2), and on that match it didn't help either: from 14 measures of where the picture moved before
+  and after a whistle, a small model told 24 of 42 known whistles right (23 real ends, 19 not), where always guessing
+  "real end" gets 23. Only about 3% of the picture moves at any time, nearly all of it in one band across the middle:
+  from the camera's distance, 6 rows of 8 is too coarse to see a rally. The graphics card read that match's picture
+  (dxva2) in 7 min 43 s.
 - **Sorting that match's whistles by their sound gave no two clear groups** (Jan 2): not by the mix of pitches, nor by the
   whistle's own loudness, which sits at 35 to 41 dB for nearly all of them. The 6 whistles known to be the other court's were a
   little shorter and quieter, but 6 is too few to trust.
