@@ -1,0 +1,6 @@
+{
+  "name": "courtclip-review",
+  "private": true,
+  "scripts": { "test": "node --test" },
+  "dependencies": { "pg": "^8.13.1" }
+}

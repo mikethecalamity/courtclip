@@ -18,7 +18,7 @@ Two parts (Mike, Jan 1):
 - **No video is uploaded** (Mike, Jan 2, replacing "only clips are uploaded"): the matches are public on YouTube already, so
   the app sends only each rally's start and end, and the website plays that stretch of the YouTube video. A match from a
   file on the computer can't be shown there.
-- Mike already builds with Next.js, Supabase and Vercel, so the website would use those.
+- The website is on Vercel alone (Mike, Jan 2): one page, one function, and a Postgres database added through Vercel.
 
 ## The page (built)
 
@@ -92,15 +92,17 @@ mode (this look: Mike, Jan 1).
   - YouTube can limit accounts used for downloading, so a spare account is safest.
   - Worked on Mike's computer on Jan 1: signed in with the Chrome window, and the download started.
 
-## The website (not built)
+## The website (built in `review/`, not yet live)
 
 Decided (Mike, Jan 2):
 
-- Only people Mike invites get in, all adults. They sign in.
+- Only people Mike invites get in, all adults. Nobody signs in: everyone opens the same link, which carries a key, and
+  each browser counts as one person (Mike, Jan 2: he doesn't mind the link being passed on, the videos are public
+  anyway). Sending matches and reading the answers take a second key that only the app has.
 - It has the same viewer and buttons as the app's page, one clip at a time, and works on a phone: the clip on top, every
   button under it, nothing to scroll. It has no box for a link and no ref's box: matches are set up in the app.
-- It is called CourtClip Review, at `courtclip.vercel.app/review` (Mike, Jan 2), on a fresh Supabase project and a fresh
-  Vercel project named `courtclip`. If that name is taken: `courtclip-review.vercel.app`.
+- It is called CourtClip Review, on a Vercel project named `courtclip` (Mike, Jan 2). `courtclip.vercel.app` was taken.
+  Supabase was dropped: its free plan allows two projects and Mike's two are in use.
 - It is only for reviewing (Mike, Jan 2): no Pick box, no crop, zoom or export. Picking clips and cutting them for
   Instagram stay in the app.
 - It lives in this repository, which Mike will make private, as a part of its own beside the app: `courtclip/` stays the
@@ -109,7 +111,16 @@ Decided (Mike, Jan 2):
 - It is wanted now (Mike, Jan 2): the first rule learned from ratings came only once there were more of them, and the
   stronger form of it waits for a second gym. More rated clips from more gyms is what's missing.
 - A person doesn't pick a match: they are handed one rally at a time, from any of the matches sent in, and answer the
-  buttons for it (Mike, Jan 2). Rallies with the fewest answers come first, and nobody gets the same one twice.
+  buttons for it (Mike, Jan 2). Rallies with the fewest answers come first, and nobody gets the same one twice. A rally
+  with three answers isn't handed out again. A rally handed out and not answered doesn't come back to that person.
+- A video that can't be shown is skipped, never shown as a dead player (Mike, Jan 2). When YouTube says a video is gone,
+  private or not allowed on other sites, that person gets no more of that match, and once two people have had that, nobody
+  does. A clip that fails for another reason, like a bad connection, only says so.
+- Against someone with the link making up raters: an answer or a "won't play" report counts only for a rally that rater
+  was handed, a rally is shown to 30 raters at most, and sending a match again clears its "won't play" reports. Not
+  guarded: three made-up raters can still use up a rally's three answers with junk.
+- The site's checks: `npm test` in `review/`, with `TEST_DATABASE_URL` set to a Postgres it may empty. Never the site's own
+  database. Without one they are skipped.
 
 Still open:
 

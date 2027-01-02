@@ -1,0 +1,105 @@
+// Needs a Postgres it may empty: TEST_DATABASE_URL=postgres://... npm test. Without one the tests are skipped.
+// Never the site's own database: every test starts by emptying the tables.
+const test = require("node:test");
+const assert = require("node:assert");
+process.env.DATABASE_URL = process.env.TEST_DATABASE_URL || "";
+process.env.OWNER_KEY = "owner-key-for-tests";
+process.env.RATER_KEY = "rater-key-for-tests";
+const rpc = require("./api/rpc.js");
+
+const call = async (body, key = "rater-key-for-tests", method = "POST") => {
+  const out = {};
+  await rpc({ method, body, headers: key ? { authorization: "Bearer " + key } : {} },
+    { status(code) { out.status = code; return this; }, json(data) { out.data = data; } });
+  return out;
+};
+const person = (n) => "rater-" + String(n).padStart(12, "0");
+const send = (rallies, youtube = "aaaaaaaaaaa") => call({ do: "send", youtube, rallies }, "owner-key-for-tests");
+const next = async (n) => (await call({ do: "next", rater: person(n) })).data.rally;
+const answers = async (youtube = "aaaaaaaaaaa") => (await call({ do: "answers", youtube }, "owner-key-for-tests")).data.answers;
+const skip = !process.env.TEST_DATABASE_URL && "no TEST_DATABASE_URL";
+
+test.beforeEach(async () => {
+  if (skip) return;
+  await call({ do: "next", rater: person(0) });  // makes the tables the first time
+  await rpc.pool.query("truncate answer, broken, rally, match restart identity");
+});
+test.after(() => rpc.pool.end());
+
+test("a wrong or missing key gets nothing, and a rater's key can't send a match or read the answers", { skip }, async () => {
+  assert.equal((await call({ do: "next", rater: person(1) }, "")).status, 401);
+  assert.equal((await call({ do: "next", rater: person(1) }, "guess")).status, 401);
+  assert.equal((await call({ do: "send", youtube: "aaaaaaaaaaa", rallies: [[1, 9]] })).status, 401);
+  assert.equal((await call({ do: "answers", youtube: "aaaaaaaaaaa" })).status, 401);
+  assert.equal((await call({ do: "next", rater: person(1) }, "rater-key-for-tests", "GET")).status, 405);
+});
+
+test("nobody is handed the same rally twice, and sending again adds only the new ones", { skip }, async () => {
+  assert.deepEqual((await send([[10, 20], [30, 45]])).data, { added: 2 });
+  assert.deepEqual((await send([[10.04, 20], [50, 60]])).data, { added: 1 });  // a start a hair off is the same rally
+  const got = [await next(1), await next(1), await next(1)].map((rally) => rally.id);
+  assert.equal(new Set(got).size, 3);
+  assert.equal(await next(1), null);
+});
+
+test("an answer is only taken for a rally that person was handed, and can be taken back", { skip }, async () => {
+  await send([[10, 20]]);
+  assert.equal((await call({ do: "answer", rater: person(1), rally: 1, ends: "good" })).status, 400);
+  const rally = await next(1);
+  assert.equal((await call({ do: "answer", rater: person(1), rally: rally.id, starts: "good", ends: "late", highlight: true })).status, 200);
+  assert.deepEqual(await answers(), [{ start: 10, end: 20, rater: person(1), starts: "good", ends: "late", not_rally: false, two_serves: false, highlight: true, blooper: false }]);
+  assert.deepEqual(await answers("bbbbbbbbbbb"), []);
+  assert.equal((await call({ do: "next", rater: person(1) })).data.rated, 1);
+  await call({ do: "answer", rater: person(1), rally: rally.id });
+  assert.deepEqual(await answers(), []);
+});
+
+test("the rally with the fewest answers comes first", { skip }, async () => {
+  await send([[10, 20], [30, 45], [50, 60]]);
+  for (const n of [1, 2]) for (let i = 0; i < 2; i++) {  // two people answer two rallies each: one rally is left with fewer
+    const rally = await next(n);
+    await call({ do: "answer", rater: person(n), rally: rally.id, ends: "good" });
+  }
+  const { rows } = await rpc.pool.query("select r.id from rally r left join answer a on a.rally = r.id and a.ends is not null group by r.id order by count(a.rally), r.id");
+  const fewest = (await rpc.pool.query("select count(*)::int n from answer where rally = $1 and ends is not null", [rows[0].id])).rows[0].n;
+  for (const n of [3, 4, 5, 6]) {
+    const got = (await rpc.pool.query("select count(*)::int n from answer where rally = $1 and ends is not null", [(await next(n)).id])).rows[0].n;
+    assert.equal(got, fewest);
+  }
+});
+
+test("three answers are enough, and being handed a rally without answering isn't one", { skip }, async () => {
+  await send([[10, 20]]);
+  for (const n of [1, 2, 3, 4]) assert.ok(await next(n), "looked at by " + (n - 1));  // four people see it and say nothing
+  for (const n of [1, 2]) await call({ do: "answer", rater: person(n), rally: 1, ends: "good" });
+  assert.ok(await next(5), "two answers aren't enough");
+  await call({ do: "answer", rater: person(3), rally: 1, ends: "late" });
+  assert.equal(await next(6), null);
+  assert.equal((await answers()).length, 3);
+});
+
+test("a video that won't play is skipped for that person, for everyone once two say so, and sending it again gives it another go", { skip }, async () => {
+  await send([[10, 20], [30, 40]]);
+  const first = await next(1);
+  assert.equal((await call({ do: "broken", rater: person(9), rally: first.id })).status, 200);  // never handed it: doesn't count
+  await call({ do: "broken", rater: person(1), rally: first.id });
+  assert.equal(await next(1), null);
+  const second = await next(2);
+  assert.ok(second, "one report hides it from that person only");
+  await call({ do: "broken", rater: person(2), rally: second.id });
+  assert.equal(await next(3), null);
+  await send([[10, 20]]);
+  assert.ok(await next(3));
+});
+
+test("what isn't a rater, an answer or a rally time is turned away", { skip }, async () => {
+  await send([[10, 20]]);
+  await next(1);
+  const bad = [{ do: "next", rater: "x" }, { do: "next" }, { do: "constructor", rater: person(1) }, { rater: person(1) }, null,
+    { do: "answer", rater: person(1), rally: 1, starts: "perfect" }, { do: "answer", rater: person(1), rally: "1; drop table rally" },
+    { do: "answer", rater: person(1), rally: 999 }, { do: "answer", rater: person(1), rally: 1e12 }, { do: "broken", rater: person(1) }];
+  for (const body of bad) assert.equal((await call(body)).status, 400, JSON.stringify(body));
+  for (const [youtube, rallies] of [["short", [[1, 2]]], ["aaaaaaaaaaa", []], ["aaaaaaaaaaa", [[5, 2]]], ["aaaaaaaaaaa", [[1, "2"]]], ["aaaaaaaaaaa", [[-1, 2]]], ["aaaaaaaaaaa", "x"]])
+    assert.equal((await send(rallies, youtube)).status, 400, youtube + JSON.stringify(rallies));
+  assert.equal((await call({ do: "answers", youtube: "nope" }, "owner-key-for-tests")).status, 400);
+});

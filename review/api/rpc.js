@@ -1,0 +1,118 @@
+// The whole back end of CourtClip Review: one address, and "do" says what's wanted.
+// Rules: docs/spec/review.md, "The website".
+const { Pool } = require("pg");
+const { createHash, timingSafeEqual } = require("node:crypto");
+
+const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 3 });
+pool.on("error", (error) => console.error(error));  // a dropped idle connection mustn't take the function down
+const ENOUGH = 3;  // answers a rally gets before it stops being handed out
+const GONE = 2;    // people a video has to fail for before nobody is shown it
+const SEEN = 30;   // people a rally is shown to at most, so made-up raters can't fill the tables
+
+const TABLES = `
+  create table if not exists match (id serial primary key, youtube text unique not null, sent timestamptz not null default now());
+  create table if not exists rally (id serial primary key, match int not null references match on delete cascade,
+    t0 double precision not null, t1 double precision not null, unique (match, t0, t1));
+  create table if not exists answer (rally int not null references rally on delete cascade, rater text not null,
+    starts text, ends text, not_rally boolean not null default false, two_serves boolean not null default false,
+    highlight boolean not null default false, blooper boolean not null default false,
+    at timestamptz not null default now(), primary key (rally, rater));
+  create index if not exists answer_rater on answer (rater);
+  create table if not exists broken (match int not null references match on delete cascade, rater text not null, primary key (match, rater));`;
+let ready;
+
+// Being handed a rally makes a blank row: it keeps the rally from coming back to that person, and isn't an answer
+const SAID = "(starts is not null or ends is not null or not_rally or two_serves or highlight or blooper)";
+
+const digest = (text) => createHash("sha256").update(String(text)).digest();
+const holds = (given, key) => !!key && timingSafeEqual(digest(given), digest(key));
+class Refused extends Error { constructor(status, message) { super(message); this.status = status; } }
+const need = (ok, message) => { if (!ok) throw new Refused(400, message); };
+const whole = (n) => Number.isInteger(n) && n > 0 && n < 2 ** 31;
+const rater = (body) => { need(/^[A-Za-z0-9-]{16,40}$/.test(body.rater || ""), "Who is rating?"); return body.rater; };
+
+const does = {
+  // Hands out a rally this person hasn't had, from those with the fewest answers, and notes that they've had it
+  async next(body) {
+    const who = rater(body);
+    const { rows } = await pool.query(`
+      with pick as (
+        select r.id, m.youtube, r.t0 as start, r.t1 as "end"
+        from rally r join match m on m.id = r.match
+        left join (select rally, count(*) filter (where ${SAID}) said, count(*) seen from answer group by rally) c on c.rally = r.id
+        where coalesce(c.said, 0) < $2 and coalesce(c.seen, 0) < $4
+          and not exists (select 1 from answer a where a.rally = r.id and a.rater = $1)
+          and not exists (select 1 from broken b where b.match = m.id and b.rater = $1)
+          and (select count(*) from broken b where b.match = m.id) < $3
+        order by coalesce(c.said, 0), random() limit 1),
+      had as (insert into answer (rally, rater) select id, $1 from pick on conflict do nothing)
+      select * from pick`, [who, ENOUGH, GONE, SEEN]);
+    const rated = await pool.query(`select count(*)::int n from answer where rater = $1 and ${SAID}`, [who]);
+    return { rally: rows[0] || null, rated: rated.rows[0].n };
+  },
+
+  // Only for a rally this person was handed
+  async answer(body) {
+    const who = rater(body), part = (v) => (v == null ? null : v);
+    need(whole(body.rally), "Which rally?");
+    for (const key of ["starts", "ends"]) need([undefined, null, "good", "early", "late"].includes(body[key]), "That isn't one of the answers.");
+    const ticks = ["not_rally", "two_serves", "highlight", "blooper"].map((key) => body[key] === true);
+    const { rowCount } = await pool.query(`
+      update answer set starts = $3, ends = $4, not_rally = $5, two_serves = $6, highlight = $7, blooper = $8, at = now()
+      where rally = $1 and rater = $2`, [body.rally, who, part(body.starts), part(body.ends), ...ticks]);
+    need(rowCount, "That rally isn't yours to rate.");
+    return {};
+  },
+
+  // The video wouldn't play for this person, who was handed it: they get no more of that match
+  async broken(body) {
+    const who = rater(body);
+    need(whole(body.rally), "Which rally?");
+    await pool.query(`
+      insert into broken (match, rater) select r.match, $2 from rally r join answer a on a.rally = r.id and a.rater = $2
+      where r.id = $1 and (select count(*) from broken b where b.match = r.match) < $3 on conflict do nothing`, [body.rally, who, GONE]);
+    return {};
+  },
+
+  // From the app: a match's video and the rallies found in it. Sending again adds the new ones, keeps the old,
+  // and gives a video that was reported as not playing another go
+  async send(body) {
+    need(/^[A-Za-z0-9_-]{11}$/.test(body.youtube || ""), "That isn't a YouTube video.");
+    const list = body.rallies;
+    need(Array.isArray(list) && list.length && list.length <= 2000, "No rallies to send.");
+    need(list.every((r) => Array.isArray(r) && r.length === 2 && r.every(Number.isFinite) && r[0] >= 0 && r[0] < r[1] && r[1] <= 86400), "Those aren't rally times.");
+    const tenth = (i) => list.map((r) => Math.round(r[i] * 10) / 10);  // as the app keeps its own answers: a start that moved a hair is the same rally
+    const match = await pool.query("insert into match (youtube) values ($1) on conflict (youtube) do update set sent = now() returning id", [body.youtube]);
+    await pool.query("delete from broken where match = $1", [match.rows[0].id]);
+    const added = await pool.query("insert into rally (match, t0, t1) select $1, * from unnest($2::float8[], $3::float8[]) on conflict do nothing",
+      [match.rows[0].id, tenth(0), tenth(1)]);
+    return { added: added.rowCount };
+  },
+
+  // For the app: everything people have said about one match, by rally times
+  async answers(body) {
+    need(/^[A-Za-z0-9_-]{11}$/.test(body.youtube || ""), "That isn't a YouTube video.");
+    const { rows } = await pool.query(`
+      select r.t0 as start, r.t1 as "end", a.rater, a.starts, a.ends, a.not_rally, a.two_serves, a.highlight, a.blooper
+      from answer a join rally r on r.id = a.rally join match m on m.id = r.match where m.youtube = $1 and ${SAID} order by r.t0, a.at`, [body.youtube]);
+    return { answers: rows };
+  },
+};
+const OWNERS = ["send", "answers"];
+
+module.exports = async (req, res) => {
+  try {
+    if (req.method !== "POST") throw new Refused(405, "Post only.");
+    const body = req.body;
+    need(body && typeof body === "object" && Object.hasOwn(does, body.do), "Nothing to do.");
+    const given = (req.headers.authorization || "").replace(/^Bearer /, "");
+    const owner = holds(given, process.env.OWNER_KEY);
+    if (!owner && (OWNERS.includes(body.do) || !holds(given, process.env.RATER_KEY))) throw new Refused(401, "This link doesn't work. Ask whoever invited you for a new one.");
+    await (ready ||= pool.query(TABLES).catch((error) => { ready = null; throw error; }));
+    res.status(200).json(await does[body.do](body));
+  } catch (error) {
+    if (!(error instanceof Refused)) console.error(error);  // never the key: only the error
+    res.status(error.status || 500).json({ error: error instanceof Refused ? error.message : "Something went wrong on the site." });
+  }
+};
+module.exports.pool = pool;

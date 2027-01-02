@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>CourtClip Review</title>
+<style>
+  /* The same colours and buttons as the app's page (courtclip/page.html) */
+  :root { color-scheme: dark light; --bg: #141415; --card: #19191b; --raised: #232325; --text: #ededed; --dim: #a1a1a6; --line: #ededed1f; --field: #76767c;
+    --accent: #4cc38a; --on-accent: #0c1f16; --error: #ff7b72; }
+  @media (prefers-color-scheme: light) { :root { --bg: #fafafa; --card: #fff; --raised: #f4f4f5; --text: #171717; --dim: #525252; --line: #1717171f; --field: #85858b;
+    --accent: #13794a; --on-accent: #fff; --error: #b42318; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/24px system-ui, sans-serif; background: var(--bg); color: var(--text); font-variant-numeric: tabular-nums; }
+  /* As wide as leaves the clip and every button on one screen */
+  main { width: 100%; max-width: max(360px, min(880px, (100vh - 330px) * 1.7778)); margin: 0 auto; padding: 12px 16px 16px; }
+  header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+  h1 { font-size: 18px; font-weight: 600; margin: 0; }
+  .small, legend { font-size: 14px; line-height: 20px; color: var(--dim); }
+  #clip { aspect-ratio: 16 / 9; background: #000; border-radius: 12px; overflow: hidden; }
+  #clip iframe { display: block; width: 100%; height: 100%; border: 0; }
+  #note { margin: 24px 0; } #note.error { color: var(--error); }
+  [hidden] { display: none !important; }
+  .judges { display: grid; grid-template: "start start" "end end" "wrong post" / 1fr 1fr; gap: 12px 16px; margin: 12px 0; }
+  fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+  fieldset:nth-child(1) { grid-area: start; } fieldset:nth-child(2) { grid-area: end; } fieldset:nth-child(3) { grid-area: wrong; } fieldset:nth-child(4) { grid-area: post; }
+  legend { padding: 0; margin-bottom: 4px; }
+  .row { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
+  button { font: inherit; font-size: 14px; line-height: 16px; min-height: 44px; padding: 0 4px; border-radius: 8px; border: 1px solid var(--field); background: none; color: var(--text); cursor: pointer; }
+  button[aria-pressed=true] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #moves { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; }
+  #next { font-size: 16px; font-weight: 500; border: 0; background: var(--accent); color: var(--on-accent); }
+  @media (min-width: 721px) {
+    .judges { grid-template: "start wrong" "end post" / 3fr 2fr; column-gap: 24px; }
+    fieldset:nth-child(n+3) { padding-left: 24px; border-left: 1px solid var(--line); }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>CourtClip Review</h1><span id="count" class="small"></span></header>
+  <p id="note" role="status">One moment</p>
+  <div id="rating" hidden>
+    <div id="clip"><div id="player"></div></div>
+    <div class="judges" id="judges"></div>
+    <div id="moves"><button id="again">Replay</button><button id="next">Next rally</button></div>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const LEAD = 2.0, TAIL = 2.5;  // seconds shown before the serve and after the point: the app's own (courtclip/app.py)
+
+// The link carries the key. It stays in the address, so a bookmark or "open in browser" still works, and is kept here too
+const arrived = new URLSearchParams(location.search).get("k");
+if (arrived) localStorage.setItem("key", arrived);
+// Nobody signs in: this browser is one rater
+const rater = localStorage.getItem("rater") || crypto.randomUUID();
+localStorage.setItem("rater", rater);
+
+let rally = null, said = {}, saved = {}, player = null, loaded = false;
+let posts = Promise.resolve();  // answers go up one at a time, in the order they were pressed
+
+const say = (text, error) => { $("note").textContent = text; $("note").className = error ? "error" : ""; $("note").hidden = !text; };
+
+async function ask(body) {
+  try {
+    const answer = await fetch("/api/rpc", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + localStorage.getItem("key") },
+      body: JSON.stringify({ ...body, rater }), signal: AbortSignal.timeout(15000) });
+    const data = await answer.json();
+    return answer.ok ? data : { error: data.error || "Something went wrong." };
+  } catch { return { error: "Can't reach the site. Check your connection and try again." }; }
+}
+
+function play() {
+  const clip = { videoId: rally.youtube, startSeconds: Math.max(0, rally.start - LEAD), endSeconds: rally.end + TAIL };
+  if (loaded) player.loadVideoById(clip);
+}
+
+function show() {
+  for (const button of $("judges").querySelectorAll("button")) button.setAttribute("aria-pressed", said[button.dataset.key] === (button.dataset.value || true));
+}
+
+async function next() {
+  $("next").disabled = true;
+  await posts;
+  const answer = await ask({ do: "next" });
+  $("next").disabled = false;
+  if (answer.error) return say(answer.error, true);
+  $("count").textContent = answer.rated ? `${answer.rated} rated` : "";
+  rally = answer.rally; said = {}; saved = {};
+  if (!rally && loaded) player.stopVideo();
+  $("rating").hidden = !rally;
+  say(rally ? "" : "That's all of them for now. Thank you!");
+  if (rally) { show(); play(); }
+}
+
+// Start and End take one answer each, and a second press takes it back; the rest are ticks
+for (const [legend, key, options] of [["Start", "starts", [["good", "Good"], ["early", "Too early"], ["late", "Mid-rally"]]],
+    ["End", "ends", [["good", "Good"], ["early", "Cut off"], ["late", "Runs long"]]],
+    ["Wrong clip", "", [["not_rally", "Not a rally"], ["two_serves", "Two serves"]]], ["Worth posting", "", [["highlight", "Highlight"], ["blooper", "Blooper"]]]]) {
+  const group = document.createElement("fieldset"), row = Object.assign(document.createElement("div"), { className: "row" });
+  group.append(Object.assign(document.createElement("legend"), { textContent: legend }), row);
+  for (const [value, text] of options) {
+    const button = Object.assign(document.createElement("button"), { textContent: text });
+    Object.assign(button.dataset, key ? { key, value } : { key: value });
+    button.addEventListener("click", async () => {
+      const id = rally.id;
+      if (key) said[key] = said[key] === value ? null : value; else said[value] = !said[value];
+      show();
+      if (key === "ends" && said.ends && loaded) player.pauseVideo();  // nothing more to see once the end is judged
+      const sent = { ...said };
+      posts = posts.then(async () => {
+        const answer = await ask({ do: "answer", rally: id, ...sent });
+        if (rally?.id !== id) return;
+        if (answer.error) { said = { ...saved }; show(); say(answer.error, true); } else { saved = sent; say(""); }  // back to what the site last took
+      });
+    });
+    row.append(button);
+  }
+  $("judges").append(group);
+}
+$("next").addEventListener("click", next);
+$("again").addEventListener("click", play);
+
+// A video that's gone, private or not allowed on other sites: no more of that match for this person, and on to the next
+// Only when YouTube says so (100 gone or private, 101 and 150 not allowed here): a bad connection isn't the video's fault
+async function broken(event) {
+  if (![100, 101, 150].includes(event.data)) return say("That clip wouldn't play. Press Replay, or Next rally.", true);
+  const id = rally?.id;
+  if (!id) return;
+  await ask({ do: "broken", rally: id });
+  if (rally?.id === id) next();
+}
+function onYouTubeIframeAPIReady() {
+  player = new YT.Player("player", { playerVars: { playsinline: 1, rel: 0 },
+    events: { onReady() { loaded = true; if (rally) play(); }, onError: broken } });
+}
+
+if (localStorage.getItem("key")) next(); else say("Open this page from the link you were sent.", true);
+</script>
+<script src="https://www.youtube.com/iframe_api"></script>
+</body>
+</html>
