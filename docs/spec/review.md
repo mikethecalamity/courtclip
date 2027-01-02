@@ -151,7 +151,10 @@ Decided (Mike, Jan 2):
   to one in 4 once the two answers differ (on start, end, not a rally or two serves) for half the rallies answered
   twice (Mike, Jan 2).
 - The site opens with an explanation of what each button is for, with a **Don't show this again** tick; **How it works**
-  at the top brings it back (Mike, Jan 2).
+  at the top brings it back (Mike, Jan 2). It starts with what this is: "You are helping train a private machine learning
+  model that finds the rallies in our volleyball matches. No video is ever put through an agentic AI model" (Mike,
+  Jan 2: some people worry their likeness is fed to an AI). That is a promise: video and pictures from a match, the
+  ref's signal clips included, stay on Mike's computer and are never sent to an AI service.
 - YouTube's own controls are hidden: its bar runs the whole match. The site has its own, as symbols: one button that
   plays, pauses, and plays again once the clip is over (an answer about the end doesn't pause it on the site: Mike, Jan 2,
   Next is quick enough); a bar that is only the clip; speed (1, 1.25, 1.5, 2 times); and
