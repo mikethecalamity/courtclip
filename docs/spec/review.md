@@ -119,13 +119,15 @@ Decided (Mike, Jan 2):
   Instagram stay in the app.
 - It lives in this repository, which Mike will make private, as a part of its own beside the app: `courtclip/` stays the
   app on Mike's computer, the website gets its own folder.
-- Each person's answers are kept apart, so a clip three people rated the same way counts for more than one rating.
+- Each person's answers are kept apart, so a clip two people rated the same way counts for more than one rating.
 - It is wanted now (Mike, Jan 2): the first rule learned from ratings came only once there were more of them, and the
   stronger form of it waits for a second gym. More rated clips from more gyms is what's missing.
 - A person doesn't pick a match: they are handed one rally at a time, from any of the matches sent in, and answer the
   buttons for it (Mike, Jan 2). Rallies with the fewest answers come first, and nobody gets the same one twice. A rally
-  with three answers isn't handed out again. About one time in 20, a rally somebody else has already answered comes
-  first instead, to see whether people agree (Mike, Jan 2).
+  with two answers isn't handed out again: nothing needs more than two (Mike, Jan 2). About one time in 20, a rally
+  somebody else has already answered comes first instead, to see whether people agree. That rises with disagreement,
+  to one in 4 once the two answers differ (on start, end, not a rally or two serves) for half the rallies answered
+  twice (Mike, Jan 2).
 - The site opens with an explanation of what each button is for, with a **Don't show this again** tick; **How it works**
   at the top brings it back (Mike, Jan 2). A rally handed out and not answered doesn't come back to that person.
 - A video that can't be shown is skipped, never shown as a dead player (Mike, Jan 2). When a clip won't play, the site
@@ -133,7 +135,7 @@ Decided (Mike, Jan 2):
   the app sends it again. If YouTube says the video is fine, the trouble is on that person's side (an ad blocker, the
   connection) and the page says so: one person's blocker must not hide a match from everyone.
 - Against someone with the link making up raters: an answer counts only for a rally that rater was handed, and a rally is
-  shown to 30 raters at most. Not guarded: three made-up raters can still use up a rally's three answers with junk.
+  shown to 30 raters at most. Not guarded: two made-up raters can still use up a rally's two answers with junk.
 - The site's checks: `npm test` in `review/`, with `TEST_DATABASE_URL` set to a Postgres it may empty. Never the site's own
   database. Without one they are skipped.
 

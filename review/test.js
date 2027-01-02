@@ -81,14 +81,33 @@ test("now and then a rally someone else answered comes first, and otherwise the 
   assert.ok(await next(1), "with nothing answered by others left for them, they still get an unrated one");
 });
 
-test("three answers are enough, and being handed a rally without answering isn't one", { skip }, async () => {
+test("two answers are enough, and being handed a rally without answering isn't one", { skip }, async () => {
   await send([[10, 20]]);
   for (const n of [1, 2, 3, 4]) assert.ok(await next(n), "looked at by " + (n - 1));  // four people see it and say nothing
-  for (const n of [1, 2]) await call({ do: "answer", rater: person(n), rally: 1, ends: "good" });
-  assert.ok(await next(5), "two answers aren't enough");
-  await call({ do: "answer", rater: person(3), rally: 1, ends: "late" });
+  await call({ do: "answer", rater: person(1), rally: 1, ends: "good" });
+  assert.ok(await next(5), "one answer isn't enough");
+  await call({ do: "answer", rater: person(2), rally: 1, ends: "late" });
   assert.equal(await next(6), null);
-  assert.equal((await answers()).length, 3);
+  assert.equal((await answers()).length, 2);
+});
+
+test("the more people disagree, the more often an answered rally comes first", { skip }, async (t) => {
+  await send([[10, 20], [30, 45], [50, 60], [70, 80]]);
+  t.mock.method(Math, "random", () => 0.2);  // not under 1 in 20, under 1 in 4
+  const once = await next(1);
+  await call({ do: "answer", rater: person(1), rally: once.id, ends: "good" });
+  await next(6);  // handed it and said nothing: that isn't disagreeing
+  await rpc.pool.query("update answer set not_rally = true where rally = $1 and rater = $2", [once.id, person(1)]);
+  const fresh = await next(2);
+  assert.notEqual(fresh.id, once.id, "nobody has disagreed yet");
+  const other = await next(1);
+  await call({ do: "answer", rater: person(1), rally: other.id, ends: "good" });
+  await call({ do: "answer", rater: person(2), rally: fresh.id, ends: "good" });
+  for (const n of [3, 4]) {  // two people who don't agree about one rally
+    const { rows } = await rpc.pool.query("insert into answer (rally, rater, ends) select id, $1, $2 from rally where id not in ($3, $4, $5) limit 1 returning rally", [person(n), n === 3 ? "good" : "late", once.id, fresh.id, other.id]);
+    assert.ok(rows[0]);
+  }
+  assert.ok([once.id, fresh.id, other.id].includes((await next(5)).id));
 });
 
 test("a video is hidden only when YouTube says it's gone, and sending it again gives it another go", { skip }, async (t) => {

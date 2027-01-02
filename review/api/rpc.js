@@ -5,8 +5,10 @@ const { createHash, timingSafeEqual } = require("node:crypto");
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 3 });
 pool.on("error", (error) => console.error(error));  // a dropped idle connection mustn't take the function down
-const ENOUGH = 3;  // answers a rally gets before it stops being handed out
-const AGAIN = 1 / 20;  // how often someone is handed a rally that already has an answer, to see whether people agree
+const ENOUGH = 2;  // answers a rally gets before it stops being handed out
+// How often someone is handed a rally that already has an answer, to see whether people agree: 1 in 20 while they do,
+// rising to 1 in 4 as the share of twice-answered rallies whose two answers differ nears half
+const AGAIN = "least(0.25, 0.05 + 0.4 * (select share from differ))";
 const SEEN = 30;   // people a rally is shown to at most, so made-up raters can't fill the tables
 
 const TABLES = `
@@ -38,15 +40,18 @@ const does = {
   async next(body) {
     const who = rater(body);
     const { rows } = await pool.query(`
-      with pick as (
+      with differ as (
+        select coalesce(avg((a.starts <> b.starts or a.ends <> b.ends or a.not_rally <> b.not_rally or a.two_serves <> b.two_serves)::int), 0) share
+        from (select * from answer where ${SAID}) a join (select * from answer where ${SAID}) b on b.rally = a.rally and b.rater > a.rater),  -- being handed a rally isn't an answer
+      pick as (
         select r.id, m.youtube, r.t0 as start, r.t1 as "end"
         from rally r join match m on m.id = r.match
         left join (select rally, count(*) filter (where ${SAID}) said, count(*) seen from answer group by rally) c on c.rally = r.id
         where not m.gone and coalesce(c.said, 0) < $2 and coalesce(c.seen, 0) < $3
           and not exists (select 1 from answer a where a.rally = r.id and a.rater = $1)
-        order by ($4 and coalesce(c.said, 0) = 0), coalesce(c.said, 0), random() limit 1),
+        order by ($4 < ${AGAIN} and coalesce(c.said, 0) = 0), coalesce(c.said, 0), random() limit 1),
       had as (insert into answer (rally, rater) select id, $1 from pick on conflict do nothing)
-      select * from pick`, [who, ENOUGH, SEEN, Math.random() < AGAIN]);
+      select * from pick`, [who, ENOUGH, SEEN, Math.random()]);
     const rated = await pool.query(`select count(*)::int n from answer where rater = $1 and ${SAID}`, [who]);
     return { rally: rows[0] || null, rated: rated.rows[0].n };
   },
