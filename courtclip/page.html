@@ -127,7 +127,7 @@ const post = (path, body) => fetch(path, { method: "POST", headers: { "Content-T
 const seconds = (text) => text.trim() ? text.trim().split(":").reduce((sum, part) => sum * 60 + Number(part), 0) : null;
 const clock = (s) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
 let shown = "", listed = "", exporting = false;
-const picks = () => [...document.querySelectorAll("#list input:checked")].map((box) => box.value);
+const picks = () => [...document.querySelectorAll("#list .pick input:checked")].map((box) => box.value);
 function count() {
   const n = picks().length;
   $("export").disabled = exporting || !n;
@@ -213,7 +213,7 @@ function draw(state) {
     meta.append(make("div", "tile", `${Math.round(rally.end - rally.start)}s`), when, pick);
     const judge = make("fieldset", "judge");
     judge.append(make("legend", "", "Is this clip right?"));
-    for (const [value, text] of [["good", "Good"], ["long", "Too long"], ["short", "Too short"], ["not", "Not a rally"]]) {
+    for (const [value, text] of [["good", "Good"], ["late", "Starts late"], ["long", "Too long"], ["short", "Too short"], ["not", "Not a rally"]]) {
       const option = make("label", "");
       const radio = Object.assign(make("input", ""), { type: "radio", name: "judge" + i, value, checked: rally.label === value });
       radio.addEventListener("change", async () => {

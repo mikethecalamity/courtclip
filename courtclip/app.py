@@ -39,7 +39,7 @@ PAGE = (Path(__file__).parent / "page.html").read_bytes()
 STEPS = ("Downloading the video", "Downloading the sound", "Listening for whistles", "Watching for the serves", "Cutting the clips")
 
 # What a person can say about a clip: what a model learns from
-LABELS = ("good", "long", "short", "not")
+LABELS = ("good", "late", "long", "short", "not")
 KINDS = ("highlight", "blooper")  # ticked or not, beside the label
 
 job = {"steps": [], "status": "idle", "step": "", "share": None, "title": "", "rallies": [], "error": "", "points": None, "found": 0, "span": None}
