@@ -411,7 +411,8 @@ class Handler(BaseHTTPRequestHandler):
             with lock:
                 file, new = job.get("file"), {key: body[key] for key in ("label", *KINDS) if key in body}
                 place = next((place for place, rally in enumerate(job["rallies"], 1) if rally["id"] == body.get("id")), None)
-                right = new and new.get("label", LABELS[0]) in LABELS and all(isinstance(new.get(kind, False), bool) for kind in KINDS)
+                # A label of None takes the answer back
+                right = new and new.get("label") in (*LABELS, None) and all(isinstance(new.get(kind, False), bool) for kind in KINDS)
                 if not right:
                     return self.send(400, {"error": "That isn't something to say about a clip"})
                 if not file or not place:

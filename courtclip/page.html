@@ -221,6 +221,15 @@ function draw(state) {
         if (answer.ok) rally.label = value;
         else { for (const other of judge.querySelectorAll("input")) other.checked = other.value === rally.label; $("exported").textContent = answer.error; }
       });
+      const takeBack = async () => {  // a second click, or Delete, takes the answer back
+        if (rally.label !== value) return;
+        radio.checked = false;
+        const answer = await post("/label", { id: rally.id, label: null });
+        if (answer.ok) rally.label = null;
+        else { radio.checked = true; $("exported").textContent = answer.error; }
+      };
+      radio.addEventListener("click", takeBack);
+      radio.addEventListener("keydown", (event) => { if (event.key === "Delete" || event.key === "Backspace") takeBack(); });
       option.append(radio, text);
       judge.append(option);
     }

@@ -334,12 +334,12 @@ class Page(unittest.TestCase):
             for said, status in (({"id": "00030.mp4", "label": "long"}, 200), ({"id": "00030.mp4", "blooper": True}, 200),
                                  ({"id": "00030.mp4", "label": "short"}, 200), ({"id": "00030.mp4", "label": "late"}, 200),
                                  ({"id": "00030.mp4", "highlight": "yes"}, 400), ({"id": "00030.mp4"}, 400),
-                                 ({"id": "00010.mp4", "label": "nice"}, 400), ({"id": "00050.mp4", "label": "good"}, 400)):
+                                 ({"id": "00010.mp4", "label": "good"}, 200), ({"id": "00010.mp4", "label": None}, 200), ({"id": "00010.mp4", "label": "nice"}, 400), ({"id": "00050.mp4", "label": "good"}, 400)):
                 self.assertEqual(self.ask("POST", "/label", said), status, said)
-            self.assertEqual(app.read_labels(f"{folder}/match.mp4"), {"30.0-41.3": {"start": 30.0, "end": 41.26, "label": "late", "blooper": True}})
+            self.assertEqual(app.read_labels(f"{folder}/match.mp4"), {"10.0-20.0": {"start": 10.04, "end": 20.0, "label": None}, "30.0-41.3": {"start": 30.0, "end": 41.26, "label": "late", "blooper": True}})
             self.assertEqual([rally.get("label") for rally in app.job["rallies"]], [None, "late"])
             app.labels_file(f"{folder}/match.mp4").write_text("[1]")  # damaged: nothing may write over it
-            self.assertEqual(self.ask("POST", "/label", {"id": "00010.mp4", "label": "good"}), 500)
+            self.assertEqual(self.ask("POST", "/label", {"id": "00010.mp4", "label": "long"}), 500)
             self.assertEqual(sorted(file.name for file in Path(folder).iterdir()), ["match.labels.json"])
             self.assertEqual(app.labels_file(f"{folder}/match.mp4").read_text(), "[1]")
 

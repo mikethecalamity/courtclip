@@ -38,7 +38,7 @@ mode (this look: Mike, Jan 1).
 - The graphics card reads the video for the watching, when it can (Mike, Jan 2). If it gives up partway, the processor does it. The log
   says which of the two read it.
 - Under each clip a person can say whether it's right: **Good**, **Starts late** (Mike, Jan 2: some start
-  mid-rally), **Too long**, **Too short** or **Not a rally**, and tick
+  mid-rally), **Too long**, **Too short** or **Not a rally** (a second click, or Delete, takes the answer back), and tick
   **Highlight** or **Blooper** (Mike, Jan 2: to teach a model). What was said is kept beside the match in `work`, as the stretch's
   times and what was chosen, and shows again the next time that stretch comes up as a clip. It's in the log too.
 - One match at a time.
