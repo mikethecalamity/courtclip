@@ -124,14 +124,14 @@ for (const [legend, key, options] of [["Start", "starts", [["good", "Good"], ["e
 $("next").addEventListener("click", next);
 $("again").addEventListener("click", play);
 
-// A video that's gone, private or not allowed on other sites: no more of that match for this person, and on to the next
-// Only when YouTube says so (100 gone or private, 101 and 150 not allowed here): a bad connection isn't the video's fault
-async function broken(event) {
-  if (![100, 101, 150].includes(event.data)) return say("That clip wouldn't play. Press Replay, or Next rally.", true);
+// The clip wouldn't play. The site asks YouTube: if the video is gone, private or not allowed on other sites, on to
+// the next without a word. If YouTube says it's fine, the trouble is here (a blocker, the connection), and that's said
+async function broken() {
   const id = rally?.id;
   if (!id) return;
-  await ask({ do: "broken", rally: id });
-  if (rally?.id === id) next();
+  const answer = await ask({ do: "broken", rally: id });
+  if (rally?.id !== id) return;
+  if (answer.gone) next(); else say("That clip wouldn't play here. Try Replay or Next rally. If none play, an ad blocker may be stopping YouTube.", true);
 }
 function onYouTubeIframeAPIReady() {
   player = new YT.Player("player", { playerVars: { playsinline: 1, rel: 0 },

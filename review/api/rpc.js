@@ -6,7 +6,6 @@ const { createHash, timingSafeEqual } = require("node:crypto");
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 3 });
 pool.on("error", (error) => console.error(error));  // a dropped idle connection mustn't take the function down
 const ENOUGH = 3;  // answers a rally gets before it stops being handed out
-const GONE = 2;    // people a video has to fail for before nobody is shown it
 const SEEN = 30;   // people a rally is shown to at most, so made-up raters can't fill the tables
 
 const TABLES = `
@@ -18,7 +17,8 @@ const TABLES = `
     highlight boolean not null default false, blooper boolean not null default false,
     at timestamptz not null default now(), primary key (rally, rater));
   create index if not exists answer_rater on answer (rater);
-  create table if not exists broken (match int not null references match on delete cascade, rater text not null, primary key (match, rater));`;
+  alter table match add column if not exists gone boolean not null default false;
+  drop table if exists broken;`;
 let ready;
 
 // Being handed a rally makes a blank row: it keeps the rally from coming back to that person, and isn't an answer
@@ -40,13 +40,11 @@ const does = {
         select r.id, m.youtube, r.t0 as start, r.t1 as "end"
         from rally r join match m on m.id = r.match
         left join (select rally, count(*) filter (where ${SAID}) said, count(*) seen from answer group by rally) c on c.rally = r.id
-        where coalesce(c.said, 0) < $2 and coalesce(c.seen, 0) < $4
+        where not m.gone and coalesce(c.said, 0) < $2 and coalesce(c.seen, 0) < $3
           and not exists (select 1 from answer a where a.rally = r.id and a.rater = $1)
-          and not exists (select 1 from broken b where b.match = m.id and b.rater = $1)
-          and (select count(*) from broken b where b.match = m.id) < $3
         order by coalesce(c.said, 0), random() limit 1),
       had as (insert into answer (rally, rater) select id, $1 from pick on conflict do nothing)
-      select * from pick`, [who, ENOUGH, GONE, SEEN]);
+      select * from pick`, [who, ENOUGH, SEEN]);
     const rated = await pool.query(`select count(*)::int n from answer where rater = $1 and ${SAID}`, [who]);
     return { rally: rows[0] || null, rated: rated.rows[0].n };
   },
@@ -64,26 +62,29 @@ const does = {
     return {};
   },
 
-  // The video wouldn't play for this person, who was handed it: they get no more of that match
+  // The video wouldn't play for someone. YouTube is asked, not believed on their word: a blocker or a bad connection
+  // looks the same from a phone. Gone, private or not allowed on other sites, and nobody is handed that match again
   async broken(body) {
-    const who = rater(body);
+    rater(body);
     need(whole(body.rally), "Which rally?");
-    await pool.query(`
-      insert into broken (match, rater) select r.match, $2 from rally r join answer a on a.rally = r.id and a.rater = $2
-      where r.id = $1 and (select count(*) from broken b where b.match = r.match) < $3 on conflict do nothing`, [body.rally, who, GONE]);
-    return {};
+    const { rows } = await pool.query("select m.id, m.youtube from rally r join match m on m.id = r.match where r.id = $1", [body.rally]);
+    need(rows.length, "That rally isn't here any more.");
+    const asked = await fetch(`https://www.youtube.com/oembed?format=json&url=https://www.youtube.com/watch?v=${rows[0].youtube}`,
+      { signal: AbortSignal.timeout(5000) }).catch(() => null);
+    const gone = !!asked && [400, 401, 403, 404].includes(asked.status);
+    if (gone) await pool.query("update match set gone = true where id = $1", [rows[0].id]);
+    return { gone };
   },
 
   // From the app: a match's video and the rallies found in it. Sending again adds the new ones, keeps the old,
-  // and gives a video that was reported as not playing another go
+  // and gives a video that had gone another go
   async send(body) {
     need(/^[A-Za-z0-9_-]{11}$/.test(body.youtube || ""), "That isn't a YouTube video.");
     const list = body.rallies;
     need(Array.isArray(list) && list.length && list.length <= 2000, "No rallies to send.");
     need(list.every((r) => Array.isArray(r) && r.length === 2 && r.every(Number.isFinite) && r[0] >= 0 && r[0] < r[1] && r[1] <= 86400), "Those aren't rally times.");
     const tenth = (i) => list.map((r) => Math.round(r[i] * 10) / 10);  // as the app keeps its own answers: a start that moved a hair is the same rally
-    const match = await pool.query("insert into match (youtube) values ($1) on conflict (youtube) do update set sent = now() returning id", [body.youtube]);
-    await pool.query("delete from broken where match = $1", [match.rows[0].id]);
+    const match = await pool.query("insert into match (youtube) values ($1) on conflict (youtube) do update set sent = now(), gone = false returning id", [body.youtube]);
     const added = await pool.query("insert into rally (match, t0, t1) select $1, * from unnest($2::float8[], $3::float8[]) on conflict do nothing",
       [match.rows[0].id, tenth(0), tenth(1)]);
     return { added: added.rowCount };

@@ -22,7 +22,7 @@ const skip = !process.env.TEST_DATABASE_URL && "no TEST_DATABASE_URL";
 test.beforeEach(async () => {
   if (skip) return;
   await call({ do: "next", rater: person(0) });  // makes the tables the first time
-  await rpc.pool.query("truncate answer, broken, rally, match restart identity");
+  await rpc.pool.query("truncate answer, rally, match restart identity");
 });
 test.after(() => rpc.pool.end());
 
@@ -78,15 +78,16 @@ test("three answers are enough, and being handed a rally without answering isn't
   assert.equal((await answers()).length, 3);
 });
 
-test("a video that won't play is skipped for that person, for everyone once two say so, and sending it again gives it another go", { skip }, async () => {
+test("a video is hidden only when YouTube says it's gone, and sending it again gives it another go", { skip }, async (t) => {
   await send([[10, 20], [30, 40]]);
-  const first = await next(1);
-  assert.equal((await call({ do: "broken", rater: person(9), rally: first.id })).status, 200);  // never handed it: doesn't count
-  await call({ do: "broken", rater: person(1), rally: first.id });
-  assert.equal(await next(1), null);
-  const second = await next(2);
-  assert.ok(second, "one report hides it from that person only");
-  await call({ do: "broken", rater: person(2), rally: second.id });
+  const says = (status) => t.mock.method(globalThis, "fetch", async (url) => { assert.match(String(url), /youtube\.com\/oembed.*aaaaaaaaaaa/); return { status }; });
+  says(200);
+  assert.deepEqual((await call({ do: "broken", rater: person(1), rally: (await next(1)).id })).data, { gone: false });
+  assert.ok(await next(2), "YouTube says it plays: still handed out");
+  t.mock.method(globalThis, "fetch", async () => { throw new Error("no connection"); });
+  assert.deepEqual((await call({ do: "broken", rater: person(1), rally: 1 })).data, { gone: false });
+  says(401);
+  assert.deepEqual((await call({ do: "broken", rater: person(1), rally: 1 })).data, { gone: true });
   assert.equal(await next(3), null);
   await send([[10, 20]]);
   assert.ok(await next(3));

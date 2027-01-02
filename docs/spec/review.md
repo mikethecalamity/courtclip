@@ -92,7 +92,7 @@ mode (this look: Mike, Jan 1).
   - YouTube can limit accounts used for downloading, so a spare account is safest.
   - Worked on Mike's computer on Jan 1: signed in with the Chrome window, and the download started.
 
-## The website (built in `review/`; live, without its database yet)
+## The website (built in `review/`, live)
 
 Decided (Mike, Jan 2):
 
@@ -114,12 +114,12 @@ Decided (Mike, Jan 2):
 - A person doesn't pick a match: they are handed one rally at a time, from any of the matches sent in, and answer the
   buttons for it (Mike, Jan 2). Rallies with the fewest answers come first, and nobody gets the same one twice. A rally
   with three answers isn't handed out again. A rally handed out and not answered doesn't come back to that person.
-- A video that can't be shown is skipped, never shown as a dead player (Mike, Jan 2). When YouTube says a video is gone,
-  private or not allowed on other sites, that person gets no more of that match, and once two people have had that, nobody
-  does. A clip that fails for another reason, like a bad connection, only says so.
-- Against someone with the link making up raters: an answer or a "won't play" report counts only for a rally that rater
-  was handed, a rally is shown to 30 raters at most, and sending a match again clears its "won't play" reports. Not
-  guarded: three made-up raters can still use up a rally's three answers with junk.
+- A video that can't be shown is skipped, never shown as a dead player (Mike, Jan 2). When a clip won't play, the site
+  asks YouTube about the video. Gone, private or not allowed on other sites: nobody is handed that match again, until
+  the app sends it again. If YouTube says the video is fine, the trouble is on that person's side (an ad blocker, the
+  connection) and the page says so: one person's blocker must not hide a match from everyone.
+- Against someone with the link making up raters: an answer counts only for a rally that rater was handed, and a rally is
+  shown to 30 raters at most. Not guarded: three made-up raters can still use up a rally's three answers with junk.
 - The site's checks: `npm test` in `review/`, with `TEST_DATABASE_URL` set to a Postgres it may empty. Never the site's own
   database. Without one they are skipped.
 
