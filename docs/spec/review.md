@@ -74,7 +74,9 @@ mode (this look: Mike, Jan 1).
   cut, and From, To and points played aren't used. A match that fails is marked in the list and the others go on. A
   video file can't be sent: the site plays from YouTube.
 - **Get the site's answers** saves what people said there in `.work/review-answers.json`, by video and by rally start and
-  end, to send with a log.
+  end, to send with a log. Rallies people disagreed on are marked, and listed at the top as links under `recheck`, for
+  Mike to judge himself (Mike, Jan 2). It also says how many people rated and how many rallies each, to see whether
+  people are doing it; a person is one browser, and no names or addresses are kept (Mike, Jan 2).
 - The site's address and the app's key are kept in `.courtclip/site.json` in the user's home folder, beside the sign-in:
   never in this repository, never in a log.
 - While a match is worked on, the page shows a progress bar for each step (Mike, Jan 1): downloading the video and the sound,
@@ -124,7 +126,8 @@ Decided (Mike, Jan 2):
   stronger form of it waits for a second gym. More rated clips from more gyms is what's missing.
 - A person doesn't pick a match: they are handed one rally at a time, from any of the matches sent in, and answer the
   buttons for it (Mike, Jan 2). Rallies with the fewest answers come first, and nobody gets the same one twice. A rally
-  with two answers isn't handed out again: nothing needs more than two (Mike, Jan 2). About one time in 20, a rally
+  with two answers that agree isn't handed out again. When the two differ it goes to a third person, never a fourth,
+  and a check goes to such a rally first (Mike, Jan 2). About one time in 20, a rally
   somebody else has already answered comes first instead, to see whether people agree. That rises with disagreement,
   to one in 4 once the two answers differ (on start, end, not a rally or two serves) for half the rallies answered
   twice (Mike, Jan 2).

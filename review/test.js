@@ -48,7 +48,7 @@ test("an answer is only taken for a rally that person was handed, and can be tak
   assert.equal((await call({ do: "answer", rater: person(1), rally: 1, ends: "good" })).status, 400);
   const rally = await next(1);
   assert.equal((await call({ do: "answer", rater: person(1), rally: rally.id, starts: "good", ends: "late", highlight: true })).status, 200);
-  assert.deepEqual(await answers(), [{ start: 10, end: 20, rater: person(1), starts: "good", ends: "late", not_rally: false, two_serves: false, highlight: true, blooper: false }]);
+  assert.deepEqual(await answers(), [{ start: 10, end: 20, rater: person(1), starts: "good", ends: "late", not_rally: false, two_serves: false, highlight: true, blooper: false, disagreed: false }]);
   assert.deepEqual(await answers("bbbbbbbbbbb"), []);
   assert.deepEqual((await call({ do: "matches" }, "owner-key-for-tests")).data, { matches: [{ youtube: "aaaaaaaaaaa", gone: false, rallies: 1, answers: 1 }] });
   assert.equal((await call({ do: "next", rater: person(1) })).data.rated, 1);
@@ -86,9 +86,20 @@ test("two answers are enough, and being handed a rally without answering isn't o
   for (const n of [1, 2, 3, 4]) assert.ok(await next(n), "looked at by " + (n - 1));  // four people see it and say nothing
   await call({ do: "answer", rater: person(1), rally: 1, ends: "good" });
   assert.ok(await next(5), "one answer isn't enough");
-  await call({ do: "answer", rater: person(2), rally: 1, ends: "late" });
+  await call({ do: "answer", rater: person(2), rally: 1, ends: "good", highlight: true });  // agreed: taste doesn't count
   assert.equal(await next(6), null);
-  assert.equal((await answers()).length, 2);
+  assert.deepEqual((await answers()).map((answer) => answer.disagreed), [false, false]);
+});
+
+test("a rally two people disagree on goes to a third and is marked", { skip }, async () => {
+  await send([[10, 20]]);
+  for (const n of [1, 2, 3, 4]) await next(n);
+  await call({ do: "answer", rater: person(1), rally: 1, ends: "good" });
+  await call({ do: "answer", rater: person(2), rally: 1, ends: "late" });
+  assert.ok(await next(5), "a third look");
+  await call({ do: "answer", rater: person(3), rally: 1, ends: "late" });
+  assert.equal(await next(6), null, "never a fourth");
+  assert.deepEqual((await answers()).map((answer) => answer.disagreed), [true, true, true]);
 });
 
 test("the more people disagree, the more often an answered rally comes first", { skip }, async (t) => {
@@ -103,11 +114,9 @@ test("the more people disagree, the more often an answered rally comes first", {
   const other = await next(1);
   await call({ do: "answer", rater: person(1), rally: other.id, ends: "good" });
   await call({ do: "answer", rater: person(2), rally: fresh.id, ends: "good" });
-  for (const n of [3, 4]) {  // two people who don't agree about one rally
-    const { rows } = await rpc.pool.query("insert into answer (rally, rater, ends) select id, $1, $2 from rally where id not in ($3, $4, $5) limit 1 returning rally", [person(n), n === 3 ? "good" : "late", once.id, fresh.id, other.id]);
-    assert.ok(rows[0]);
-  }
-  assert.ok([once.id, fresh.id, other.id].includes((await next(5)).id));
+  const { rows: [split] } = await rpc.pool.query("select id from rally where id not in ($1, $2, $3) limit 1", [once.id, fresh.id, other.id]);
+  for (const [n, ends] of [[3, "good"], [4, "late"]]) await rpc.pool.query("insert into answer (rally, rater, ends) values ($1, $2, $3)", [split.id, person(n), ends]);  // two people who don't agree
+  assert.equal((await next(5)).id, split.id, "and the rally they split on is the first to be checked");
 });
 
 test("a video is hidden only when YouTube says it's gone, and sending it again gives it another go", { skip }, async (t) => {

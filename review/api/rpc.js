@@ -5,7 +5,7 @@ const { createHash, timingSafeEqual } = require("node:crypto");
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 3 });
 pool.on("error", (error) => console.error(error));  // a dropped idle connection mustn't take the function down
-const ENOUGH = 2;  // answers a rally gets before it stops being handed out
+const ENOUGH = 2, MOST = 3;  // answers a rally gets before it stops being handed out; up to MOST when they don't agree
 // How often someone is handed a rally that already has an answer, to see whether people agree: 1 in 20 while they do,
 // rising to 1 in 4 as the share of twice-answered rallies whose two answers differ nears half
 const AGAIN = "least(0.25, 0.05 + 0.4 * (select share from differ))";
@@ -26,6 +26,12 @@ let ready;
 
 // Being handed a rally makes a blank row: it keeps the rally from coming back to that person, and isn't an answer
 const SAID = "(starts is not null or ends is not null or not_rally or two_serves or highlight or blooper)";
+// For each rally: answers given, people it was handed to, and whether the answers differ on anything but taste
+const COUNTS = `select rally, count(*) filter (where ${SAID}) said, count(*) seen,
+  coalesce(min(starts) <> max(starts), false) or coalesce(min(ends) <> max(ends), false)
+  or coalesce(bool_or(not_rally) filter (where ${SAID}) <> bool_and(not_rally) filter (where ${SAID}), false)
+  or coalesce(bool_or(two_serves) filter (where ${SAID}) <> bool_and(two_serves) filter (where ${SAID}), false) split
+  from answer group by rally`;
 
 const digest = (text) => createHash("sha256").update(String(text)).digest();
 const holds = (given, key) => !!key && timingSafeEqual(digest(given), digest(key));
@@ -40,16 +46,15 @@ const does = {
   async next(body) {
     const who = rater(body);
     const { rows } = await pool.query(`
-      with differ as (
-        select coalesce(avg((a.starts <> b.starts or a.ends <> b.ends or a.not_rally <> b.not_rally or a.two_serves <> b.two_serves)::int), 0) share
-        from (select * from answer where ${SAID}) a join (select * from answer where ${SAID}) b on b.rally = a.rally and b.rater > a.rater),  -- being handed a rally isn't an answer
+      with c as (${COUNTS}),
+      differ as (select coalesce(avg(split::int), 0) share from c where said >= ${ENOUGH}),
       pick as (
         select r.id, m.youtube, r.t0 as start, r.t1 as "end"
         from rally r join match m on m.id = r.match
-        left join (select rally, count(*) filter (where ${SAID}) said, count(*) seen from answer group by rally) c on c.rally = r.id
-        where not m.gone and coalesce(c.said, 0) < $2 and coalesce(c.seen, 0) < $3
+        left join c on c.rally = r.id
+        where not m.gone and (coalesce(c.said, 0) < $2 or c.split and c.said < ${MOST}) and coalesce(c.seen, 0) < $3
           and not exists (select 1 from answer a where a.rally = r.id and a.rater = $1)
-        order by ($4 < ${AGAIN} and coalesce(c.said, 0) = 0), coalesce(c.said, 0), random() limit 1),
+        order by ($4 < ${AGAIN} and coalesce(c.said, 0) = 0), coalesce(c.split, false) desc, coalesce(c.said, 0), random() limit 1),  -- a check goes first to a rally people split on
       had as (insert into answer (rally, rater) select id, $1 from pick on conflict do nothing)
       select * from pick`, [who, ENOUGH, SEEN, Math.random()]);
     const rated = await pool.query(`select count(*)::int n from answer where rater = $1 and ${SAID}`, [who]);
@@ -109,8 +114,8 @@ const does = {
   async answers(body) {
     need(/^[A-Za-z0-9_-]{11}$/.test(body.youtube || ""), "That isn't a YouTube video.");
     const { rows } = await pool.query(`
-      select r.t0 as start, r.t1 as "end", a.rater, a.starts, a.ends, a.not_rally, a.two_serves, a.highlight, a.blooper
-      from answer a join rally r on r.id = a.rally join match m on m.id = r.match where m.youtube = $1 and ${SAID} order by r.t0, a.at`, [body.youtube]);
+      select r.t0 as start, r.t1 as "end", a.rater, a.starts, a.ends, a.not_rally, a.two_serves, a.highlight, a.blooper, c.split as disagreed
+      from answer a join rally r on r.id = a.rally join match m on m.id = r.match join (${COUNTS}) c on c.rally = a.rally where m.youtube = $1 and ${SAID.replace(/\b(starts|ends|not_rally|two_serves|highlight|blooper)\b/g, "a.$1")} order by r.t0, a.at`, [body.youtube]);
     return { answers: rows };
   },
 };

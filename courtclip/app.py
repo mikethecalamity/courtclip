@@ -5,6 +5,7 @@ Usage:
     python -m courtclip check LINK --points N  count the rallies in a match and compare with the points played
 """
 import argparse
+from collections import Counter
 import functools
 import hashlib
 import json
@@ -589,10 +590,14 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, RuntimeError, OSError, LookupError, TypeError) as error:  # the last two: an answer that isn't the site's
                 return self.send(400, {"error": str(error)[:300] or "The review site's answer couldn't be read"})
             WORK.mkdir(parents=True, exist_ok=True)
-            (WORK / "review-answers.json").write_text(json.dumps(said, indent=1), encoding="utf-8")
+            # Where people didn't agree, a link to each rally for Mike to judge himself (docs/spec/review.md)
+            recheck = sorted({f"https://youtu.be/{video}?t={int(max(0, one['start'] - LEAD))}" for video, each in said.items() for one in each if one.get("disagreed")})
+            # How many rallies each person rated, most first. A person is one browser: the site keeps no names or addresses
+            people = sorted(Counter(one["rater"] for each in said.values() for one in each).values(), reverse=True)
+            (WORK / "review-answers.json").write_text(json.dumps({"people": people, "recheck": recheck, "answers": said}, indent=1), encoding="utf-8")
             count = sum(len(each) for each in said.values())
-            log.info("Review site: %d answers for %d matches", count, len(said))
-            return self.send(200, {"answers": count, "matches": len(said), "file": str(WORK / "review-answers.json")})
+            log.info("Review site: %d answers for %d matches from %d people %s, %d rallies to recheck", count, len(said), len(people), people, len(recheck))
+            return self.send(200, {"answers": count, "matches": len(said), "people": people, "recheck": len(recheck), "file": str(WORK / "review-answers.json")})
         if self.path == "/stop":
             with lock:
                 if job["status"] != "working":

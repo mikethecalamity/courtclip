@@ -385,7 +385,7 @@ $("answers").addEventListener("click", async () => {
   const answer = await post("/answers", {});
   $("answers").disabled = false;
   $("status").className = answer.ok ? "" : "error";
-  $("status").textContent = answer.ok ? `${answer.answers} answers for ${answer.matches} matches, saved in ${answer.file}` : answer.error;
+  $("status").textContent = answer.ok ? `${answer.answers} answers for ${answer.matches} matches from ${answer.people.length} people (${answer.people.join(", ")}), ${answer.recheck} rallies people disagreed on to recheck. Saved in ${answer.file}` : answer.error;
 });
 async function end(button, body, doing) {
   $(button).disabled = true;

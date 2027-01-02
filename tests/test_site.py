@@ -153,11 +153,13 @@ class Page(unittest.TestCase):
         started.assert_called_once_with([ONE, TWO], True)
 
     def test_the_sites_answers_are_kept_beside_the_matches(self):
-        said = {"aaaaaaaaaaa": [{"start": 10, "end": 20, "rater": "someone", "ends": "late"}], "bbbbbbbbbbb": []}
+        said = {"aaaaaaaaaaa": [{"start": 10, "end": 20, "rater": "someone", "ends": "late", "disagreed": True}, {"start": 10, "end": 20, "rater": "other", "ends": "good", "disagreed": True},
+                                {"start": 40, "end": 50, "rater": "someone", "ends": "good", "disagreed": False}], "bbbbbbbbbbb": []}
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(app, "WORK", Path(folder) / ".work"), mock.patch.object(site, "answers", return_value=said):
             status, answer = self.ask("/answers", {})
-            self.assertEqual((status, answer["answers"], answer["matches"]), (200, 1, 2))
-            self.assertEqual(json.loads((Path(folder) / ".work" / "review-answers.json").read_text(encoding="utf-8")), said)
+            self.assertEqual((status, answer["answers"], answer["matches"]), (200, 3, 2))
+            self.assertEqual((answer["recheck"], answer["people"]), (1, [2, 1]))
+            self.assertEqual(json.loads((Path(folder) / ".work" / "review-answers.json").read_text(encoding="utf-8")), {"people": [2, 1], "recheck": ["https://youtu.be/aaaaaaaaaaa?t=8"], "answers": said})
         with mock.patch.object(site, "answers", side_effect=RuntimeError("The review site said: no")):
             self.assertEqual(self.ask("/answers", {}), (400, {"error": "The review site said: no"}))
         with mock.patch.object(site, "ask", return_value={"something": "else"}):  # not the site's answer
