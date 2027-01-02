@@ -62,6 +62,9 @@ Two real matches from the same gym, one on each court, with the numbers taken fr
 
 - **Whether the side a whistle comes from tells the two courts apart.** In a stereo video, the other court's ref may be louder on
   one side. It's in the log and decides nothing yet (Mike, Jan 1).
+  The camera points at one court, with the other beside it, left or right depending on the match. The right court's ref stands on its
+  right and the left court's ref on its left, so the two should sound from opposite sides (Mike, Jan 1). Which side is this court's
+  has to be worked out for each video: the side whose whistles go with the players freezing.
 - **Whether each of the top clips is a real rally.** Counts and one short stretch were checked, not the clips.
 - How it does at the other gym, and on the match with the three-hit rally. Three minutes of that match's sound were checked: the
   ref's whistles are there, long and loud, about 30 of them.
