@@ -23,15 +23,14 @@ Two parts (Mike, Jan 1):
 ## The page (built)
 
 `run.bat` opens a page served by Mike's own computer (Windows; Mike, Jan 1). Its one box takes a link to one YouTube video, or the
-path of a video file on that computer (Mike, Jan 1); points played are optional. When the match is done, scoreboard tiles show the rallies found and any points played, and the top 30 rallies appear in
+path of a video file on that computer (Mike, Jan 1). When the match is done, a scoreboard tile shows the rallies found, and the top 30 rallies appear in
 ranked order (`docs/spec/detection.md`, "Ranking"), each with a player, a **Pick** box and, where it applies, "Maybe two points". **Sort by** switches
 between longest first and match order (Mike, Jan 1); each clip keeps its number, and picks stay picked.
 **Export N clips** saves the picked ones as vertical videos (`docs/spec/clips.md`). The page follows the computer's dark or light
 mode (this look: Mike, Jan 1).
 
-- **From** and **To** (optional, minutes and seconds into the video) work on only that stretch (Mike, Jan 2: the whole match takes
-  too long while rally finding is still being worked out). The page then says which stretch it covered instead of comparing with the
-  points played. Clips keep their times in the whole video.
+- The page has no boxes for From, To or points played (Mike, Jan 2: not needed, and they looked odd). The app still takes
+  them when asked another way, and `check` still compares with `--points`.
 - What was watched is kept beside the match in `.work`, so running the same stretch of the same file again, or a part of it,
   doesn't watch it again (Mike, Jan 2: anything that makes it faster), unless the ref's box has changed.
 - Each run also saves the numbers the rallies were worked out from, in `.work`, to send with the log: every whistle with its
@@ -71,7 +70,7 @@ mode (this look: Mike, Jan 1).
   links, one on each line (Mike, Jan 2: eight matches to start with, from two courts in two gyms). For every match
   first, CourtClip checks YouTube allows the video on other sites, downloads it and waits for its ref's box; only then
   does it find each match's rallies, which needs nobody, and send every rally's start and end to the site. No clips are
-  cut, and From, To and points played aren't used. A match that fails is marked in the list and the others go on. A
+  cut. A match that fails is marked in the list and the others go on. A
   video file can't be sent: the site plays from YouTube.
 - **Get the site's answers** saves what people said there in `.work/review-answers.json`, by video and by rally start and
   end, to send with a log. Rallies people disagreed on are marked, and listed at the top as links under `recheck`, for
@@ -134,7 +133,11 @@ Decided (Mike, Jan 2):
   to one in 4 once the two answers differ (on start, end, not a rally or two serves) for half the rallies answered
   twice (Mike, Jan 2).
 - The site opens with an explanation of what each button is for, with a **Don't show this again** tick; **How it works**
-  at the top brings it back (Mike, Jan 2). A rally handed out and not answered doesn't come back to that person.
+  at the top brings it back (Mike, Jan 2).
+- YouTube's own controls are hidden: its bar runs the whole match. The site has its own, as symbols: one button that
+  plays, pauses, and plays again once the clip is over; a bar that is only the clip; speed (1, 1.25, 1.5, 2 times); and
+  sound on or off. Speed and sound are remembered (Mike, Jan 2).
+- **Back** returns to the rallies already seen in this visit, to change an answer (Mike, Jan 2). A rally handed out and not answered doesn't come back to that person.
 - A video that can't be shown is skipped, never shown as a dead player (Mike, Jan 2). When a clip won't play, the site
   asks YouTube about the video. Gone, private or not allowed on other sites: nobody is handed that match again, until
   the app sends it again. If YouTube says the video is fine, the trouble is on that person's side (an ad blocker, the

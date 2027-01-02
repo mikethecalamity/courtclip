@@ -14,7 +14,7 @@
   * { box-sizing: border-box; }
   body { margin: 0; font: 16px/24px system-ui, sans-serif; background: var(--bg); color: var(--text); font-variant-numeric: tabular-nums; }
   /* As wide as leaves the clip and every button on one screen */
-  main { width: 100%; max-width: max(360px, min(880px, (100vh - 330px) * 1.7778)); margin: 0 auto; padding: 12px 16px 16px; }
+  main { width: 100%; max-width: max(360px, min(880px, (100vh - 382px) * 1.7778)); margin: 0 auto; padding: 12px 16px 16px; }
   header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
   h1 { font-size: 18px; font-weight: 600; margin: 0; }
   .small, legend { font-size: 14px; line-height: 20px; color: var(--dim); }
@@ -31,6 +31,11 @@
   button[aria-pressed=true] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   #moves { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; }
+  /* Ours, in place of YouTube's: its bar runs the whole match and lets people wander off into it */
+  #controls { display: grid; grid-template-columns: 44px 1fr 52px 44px; gap: 8px; align-items: center; margin-top: 8px; }
+  #controls button { display: grid; place-items: center; border-color: var(--line); }
+  #controls svg[hidden] { display: none; }
+  #seek { width: 100%; height: 44px; margin: 0; accent-color: var(--accent); }
   #next { font-size: 16px; font-weight: 500; border: 0; background: var(--accent); color: var(--on-accent); }
   dialog { width: calc(100% - 32px); max-width: 480px; max-height: calc(100% - 32px); padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); }
   dialog::backdrop { background: #000a; }
@@ -52,8 +57,14 @@
   <p id="note" role="status">One moment</p>
   <div id="rating" hidden>
     <div id="clip"><div id="player"></div></div>
+    <div id="controls">
+      <button id="play" aria-label="Play"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path id="i-play" d="M7 4.5v15l12-7.5z"/><path id="i-pause" hidden d="M8 5v14M16 5v14"/><path id="i-again" hidden d="M4 12a8 8 0 1 0 2.6-5.9M4 4v4.5h4.5"/></svg></button>
+      <input id="seek" type="range" min="0" max="1" step="0.1" value="0" aria-label="Place in the clip">
+      <button id="speed" aria-label="Speed">1×</button>
+      <button id="mute" aria-label="Mute"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path id="i-loud" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/><path id="i-quiet" hidden d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
+    </div>
     <div class="judges" id="judges"></div>
-    <div id="moves"><button id="again">Replay</button><button id="next">Next rally</button></div>
+    <div id="moves"><button id="back" disabled>Back</button><button id="next">Next rally</button></div>
   </div>
 </main>
 <dialog id="help" aria-labelledby="helptitle">
@@ -106,28 +117,70 @@ async function ask(body) {
 }
 
 const clip = () => ({ videoId: rally.youtube, startSeconds: Math.max(0, rally.start - LEAD), endSeconds: rally.end + TAIL });
-function play() { if (loaded) player.loadVideoById(clip()); }
+function play(from) { if (loaded) { over = false; player.loadVideoById({ ...clip(), ...(from === undefined ? {} : { startSeconds: from }) }); } }
 // At the clip's end YouTube offers its own replay, which starts the whole match from the top. Putting the clip back,
 // ready and not playing, swaps that for a play button that runs the clip again
-function ended(event) { if (event.data === YT.PlayerState.ENDED && rally) player.cueVideoById(clip()); }
+function ended(event) {
+  if (event.data === YT.PlayerState.ENDED && rally) { over = true; player.cueVideoById(clip()); }
+  if (event.data === YT.PlayerState.PLAYING) { over = false; player.setPlaybackRate(speed); }
+  playing = event.data === YT.PlayerState.PLAYING || event.data === YT.PlayerState.BUFFERING;
+  controls();
+}
+
+// Speed and sound stay as the person left them, from one rally and one visit to the next
+const SPEEDS = [1, 1.25, 1.5, 2];
+let over = false, playing = false, speed = SPEEDS.includes(+localStorage.getItem("speed")) ? +localStorage.getItem("speed") : 1, quiet = localStorage.getItem("quiet") === "1";
+function controls() {
+  $("i-play").toggleAttribute("hidden", playing || over); $("i-pause").toggleAttribute("hidden", !playing); $("i-again").toggleAttribute("hidden", playing || !over);
+  $("play").setAttribute("aria-label", playing ? "Pause" : over ? "Play again" : "Play");
+  $("i-loud").toggleAttribute("hidden", quiet); $("i-quiet").toggleAttribute("hidden", !quiet);
+  $("mute").setAttribute("aria-label", quiet ? "Sound on" : "Sound off");
+  $("speed").textContent = speed + "×";
+  $("speed").setAttribute("aria-label", `Speed ${speed} times. Press to change`);
+}
+$("play").addEventListener("click", () => { if (!loaded || !rally) return; if (over) play(); else if (playing) player.pauseVideo(); else player.playVideo(); });
+$("mute").addEventListener("click", () => { quiet = !quiet; localStorage.setItem("quiet", quiet ? "1" : ""); if (loaded) player[quiet ? "mute" : "unMute"](); controls(); });
+$("speed").addEventListener("click", () => { speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]; localStorage.setItem("speed", speed); if (loaded) player.setPlaybackRate(speed); controls(); });
+// The bar is the clip and nothing else: its ends are the clip's ends
+let dragging = false;
+$("seek").addEventListener("input", () => { dragging = true; });
+$("seek").addEventListener("change", () => { dragging = false; if (!loaded || !rally) return; const to = clip().startSeconds + +$("seek").value; if (over) play(to); else player.seekTo(to, true); });
+setInterval(() => {
+  if (!loaded || !rally || dragging) return;
+  const { startSeconds, endSeconds } = clip();
+  $("seek").max = endSeconds - startSeconds;
+  $("seek").value = over ? endSeconds - startSeconds : Math.max(0, player.getCurrentTime() - startSeconds);
+}, 250);
+controls();
 
 function show() {
   for (const button of $("judges").querySelectorAll("button")) button.setAttribute("aria-pressed", said[button.dataset.key] === (button.dataset.value || true));
 }
 
+// The rallies of this visit, so Back can return to one and change its answers
+const seen = [];
+let at = -1;
+function open(to) {
+  at = to; rally = seen[at].rally; said = seen[at].said; saved = { ...said };
+  $("back").disabled = at === 0;
+  $("rating").hidden = false;
+  say(""); show(); play();
+}
 async function next() {
+  if (at < seen.length - 1) return open(at + 1);
   $("next").disabled = true;
   await posts;
   const answer = await ask({ do: "next" });
   $("next").disabled = false;
   if (answer.error) return say(answer.error, true);
   $("count").textContent = answer.rated ? `${answer.rated} rated` : "";
-  rally = answer.rally; said = {}; saved = {};
-  if (!rally && loaded) player.stopVideo();
-  $("rating").hidden = !rally;
-  say(rally ? "" : "That's all of them for now. Thank you!");
-  if (rally) { show(); play(); }
+  if (answer.rally) { seen.push({ rally: answer.rally, said: {} }); return open(seen.length - 1); }
+  rally = null;
+  if (loaded) player.stopVideo();
+  $("rating").hidden = true;
+  say("That's all of them for now. Thank you!");
 }
+$("back").addEventListener("click", async () => { await posts; if (at > 0) open(at - 1); });
 
 // Start and End take one answer each, and a second press takes it back; the rest are ticks
 for (const [legend, key, options] of [["Start", "starts", [["good", "Good"], ["early", "Too early"], ["late", "Mid-rally"]]],
@@ -140,6 +193,7 @@ for (const [legend, key, options] of [["Start", "starts", [["good", "Good"], ["e
     Object.assign(button.dataset, key ? { key, value } : { key: value });
     button.addEventListener("click", async () => {
       const id = rally.id;
+      const mine = seen[at];
       if (key) said[key] = said[key] === value ? null : value; else said[value] = !said[value];
       show();
       if (key === "ends" && said.ends && loaded) player.pauseVideo();  // nothing more to see once the end is judged
@@ -147,7 +201,7 @@ for (const [legend, key, options] of [["Start", "starts", [["good", "Good"], ["e
       posts = posts.then(async () => {
         const answer = await ask({ do: "answer", rally: id, ...sent });
         if (rally?.id !== id) return;
-        if (answer.error) { said = { ...saved }; show(); say(answer.error, true); } else { saved = sent; say(""); }  // back to what the site last took
+        if (answer.error) { mine.said = said = { ...saved }; show(); say(answer.error, true); } else { saved = sent; say(""); }  // back to what the site last took
       });
     });
     row.append(button);
@@ -155,7 +209,6 @@ for (const [legend, key, options] of [["Start", "starts", [["good", "Good"], ["e
   $("judges").append(group);
 }
 $("next").addEventListener("click", next);
-$("again").addEventListener("click", play);
 
 // The clip wouldn't play. The site asks YouTube: if the video is gone, private or not allowed on other sites, on to
 // the next without a word. If YouTube says it's fine, the trouble is here (a blocker, the connection), and that's said
@@ -164,11 +217,11 @@ async function broken() {
   if (!id) return;
   const answer = await ask({ do: "broken", rally: id });
   if (rally?.id !== id) return;
-  if (answer.gone) next(); else say("That clip wouldn't play here. Try Replay or Next rally. If none play, an ad blocker may be stopping YouTube.", true);
+  if (answer.gone) { seen.splice(at, 1); at -= 1; next(); } else say("That clip wouldn't play here. Try again or Next rally. If none play, an ad blocker may be stopping YouTube.", true);
 }
 function onYouTubeIframeAPIReady() {
-  player = new YT.Player("player", { playerVars: { playsinline: 1, rel: 0 },
-    events: { onReady() { loaded = true; if (rally) play(); }, onError: broken, onStateChange: ended } });
+  player = new YT.Player("player", { playerVars: { playsinline: 1, rel: 0, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3 },
+    events: { onReady() { loaded = true; if (quiet) player.mute(); if (rally) play(); }, onError: broken, onStateChange: ended } });
 }
 
 // The first clip waits for the explanation to be closed, so it doesn't play behind it

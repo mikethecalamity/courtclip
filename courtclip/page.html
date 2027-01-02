@@ -15,7 +15,7 @@
   h1 { font-size: 18px; font-weight: 600; margin: 0 0 16px; } h1 .small { font-weight: 400; margin-left: 8px; }
   h2 { font-size: 28px; line-height: 32px; font-weight: 500; margin: 0 0 8px; overflow-wrap: anywhere; }
   label, dt, .when, #how, #risk, .small { font-size: 14px; line-height: 20px; color: var(--dim); }
-  form { display: grid; grid-template-columns: 1fr 112px 112px 176px auto; gap: 16px; align-items: end; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+  form { display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: end; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
   #how, #risk, form > .tick { grid-column: 1 / -1; }
   #how { margin: 0; }
   form label { display: block; margin-bottom: 4px; }
@@ -102,7 +102,7 @@
   #exported { flex: 1; font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }
   @media (max-width: 720px) {
     main { padding: 16px; }
-    form { grid-template-columns: 1fr 1fr; } form > :first-child { grid-column: 1 / -1; }
+    form { grid-template-columns: 1fr; }
     #result { flex-direction: column; align-items: start; gap: 16px; margin: 24px 0 16px; }
     #bar .row { flex-wrap: wrap; gap: 8px 16px; padding: 12px 16px; } .slide { flex: 1 1 120px; } #export, #exported { flex: 1 0 100%; }
     #result > div { width: 100%; } #progress li { grid-template-columns: 1fr 48px; gap: 0 12px; padding-bottom: 8px; } #progress progress { grid-row: 2; grid-column: 1; } #progress span:last-child { grid-row: 2; } #exported:empty { display: none; }
@@ -116,9 +116,6 @@
   <summary>Match</summary>
   <form id="form">
     <div><label for="link">Full match: a YouTube link, or a video file's path. For the review site, several links, one on each line</label><textarea id="link" rows="1" required spellcheck="false" autocomplete="off" aria-describedby="how"></textarea></div>
-    <div><label for="from">From (optional)</label><input id="from" type="text" placeholder="0:00" pattern="\d+(:[0-5]\d){1,2}" title="Minutes and seconds into the video, like 12:30" autocomplete="off"></div>
-    <div><label for="to">To (optional)</label><input id="to" type="text" placeholder="the end" pattern="\d+(:[0-5]\d){1,2}" title="Minutes and seconds into the video, like 25:00" autocomplete="off"></div>
-    <div><label for="points">Points played (optional)</label><input id="points" type="number" min="1" max="999"></div>
     <button id="go">Find rallies</button>
     <p id="how">For a file, right-click it in File Explorer, choose Copy as path, and paste it here</p>
     <div class="tick">
@@ -170,7 +167,6 @@ const $ = (id) => document.getElementById(id);
 const post = (path, body) => fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
   .then(async (r) => ({ ok: r.ok, ...(await r.json()) }))
   .catch(() => ({ ok: false, error: "CourtClip isn't running. Start it again." }));
-const seconds = (text) => text.trim() ? text.trim().split(":").reduce((sum, part) => sum * 60 + Number(part), 0) : null;
 const clock = (s) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
 let shown = "", listed = "", exporting = false, current = 0, ref = null, asking = false;
 let picture = 0;  // which of ten moments of the match the ref's box is drawn on  // current: which clip is up, one at a time
@@ -374,9 +370,8 @@ async function poll() {
 }
 $("form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  const points = parseInt($("points").value, 10);
   $("go").disabled = true;
-  const answer = await post("/start", { link: $("link").value.trim(), points: points || null, from: seconds($("from").value) ?? 0, to: seconds($("to").value), signin: $("signin").checked, send: $("send").checked });
+  const answer = await post("/start", { link: $("link").value.trim(), signin: $("signin").checked, send: $("send").checked });
   if (answer.ok) shown = "";
   else { $("go").disabled = false; $("status").className = "error"; $("status").textContent = answer.error; }
 });
