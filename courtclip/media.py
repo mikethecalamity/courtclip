@@ -108,13 +108,15 @@ def sound(file, seconds=60, sides=1, start=0, end=None):
         raise RuntimeError("Couldn't read the sound of that video")
 
 
-def movement(file, each=0.2, seen=lambda seconds: False, start=0, end=None, card=True):
+def movement(file, each=0.2, seen=lambda seconds: False, start=0, end=None, card=True, where=None):
     """How much of the picture changes, five times a second: (times, share of the court's part of the picture that moved),
     or None for a file with no picture.
 
     The picture is shrunk to 160 by 90 and read in grey: enough to see twelve players stop and start.
     `seen` is told how many seconds into the match it has got, and ends the watching there by saying True.
     Only from `start` to `end` seconds, if given; the times are still counted from the start of the match.
+    A list given as `where` gets, for each time, which parts of the whole picture moved: 6 rows of 8 shares, each 0 to 255.
+    Only for the numbers file, to find out whether a rally moves in other parts of the picture than a walk back to serve.
     """
     width, height = 160, 90
     times, moved, before, ended = [], [], None, False
@@ -129,11 +131,14 @@ def movement(file, each=0.2, seen=lambda seconds: False, start=0, end=None, card
                 raw = ffmpeg.stdout.read(width * height)
                 if len(raw) < width * height:
                     break
-                # The middle and bottom of the picture: the court, not the wall or the next court's far end
-                frame = np.frombuffer(raw, dtype=np.uint8).reshape(height, width)[28:86, 12:148].astype(np.int16)
+                frame = np.frombuffer(raw, dtype=np.uint8).reshape(height, width).astype(np.int16)
                 if before is not None:
+                    changed = np.abs(frame - before) > 22
                     times.append(start + len(times) * each + each)
-                    moved.append(float((np.abs(frame - before) > 22).mean()))
+                    # The middle and bottom of the picture: the court, not the wall or the next court's far end
+                    moved.append(float(changed[28:86, 12:148].mean()))
+                    if where is not None:
+                        where.append(np.round(changed.reshape(6, height // 6, 8, width // 8).mean(axis=(1, 3)) * 255).astype(np.uint8))
                     ended = seen(times[-1])
                 before = frame
         except BaseException:
@@ -149,7 +154,9 @@ def movement(file, each=0.2, seen=lambda seconds: False, start=0, end=None, card
     if ffmpeg.returncode and not ended:
         if card:  # the card gave up partway: watch it again the slow way
             log.info("Couldn't read the picture with the graphics card, trying the processor")
-            return movement(file, each, seen, start, end, card=False)
+            if where is not None:
+                where.clear()
+            return movement(file, each, seen, start, end, card=False, where=where)
         if times:
             raise RuntimeError("Couldn't read the picture of that video")
     if times:

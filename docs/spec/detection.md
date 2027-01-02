@@ -16,7 +16,7 @@ Code: `courtclip/whistles.py` (sound to whistles), `courtclip/rallies.py` (whist
 
 - **Everyone stands still for a serve.** In the seconds around a serve whistle the players freeze and wait; after the whistle that
   ends a point they don't. So the picture tells a serve whistle from an end whistle. It's read small (160 by 90, five times a
-  second), and only how much of it changes is kept. With no picture, or a frozen one, whistles are named by their spacing alone.
+  second), and only how much of it changes is used. With no picture, or a frozen one, whistles are named by their spacing alone.
 - Each signal is named "serve", "end" or "other" by the likeliest reading of the whole match: what the picture shows around it,
   and how far it is from the whistles before it. A rally is 2 to 60 seconds; the pause between points is at least 4 and usually
   about 7.
@@ -69,7 +69,8 @@ Two real matches from the same gym, one on each court, with the numbers taken fr
   each fixed 1 to 5 of the wrong clips and broke 1 to 8 of the 13 right ones. Dropping the 113 quietest whistles alone
   changed 5 right clips: one reading of the whole match means a small change far away moves a clip.
 - How much the picture moves in the seconds around a whistle is no different for a real end and a wrong one: players walk
-  between points too. Telling them apart needs more from the picture than how much of it changes.
+  between points too. Telling them apart needs more from the picture than how much of it changes. Which parts of it move is
+  now recorded, to try exactly that (Mike, Jan 2); nothing measured yet.
 - **Sorting that match's whistles by their sound gave no two clear groups** (Jan 2): not by the mix of pitches, nor by the
   whistle's own loudness, which sits at 35 to 41 dB for nearly all of them. The 6 whistles known to be the other court's were a
   little shorter and quieter, but 6 is too few to trust.

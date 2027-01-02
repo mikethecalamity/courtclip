@@ -16,6 +16,7 @@ import subprocess
 import threading
 import webbrowser
 import zipfile
+import zlib
 from contextlib import closing
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -107,22 +108,25 @@ def whistle_sides(file, whistles, going=lambda: True, start=0, end=None):
     return found
 
 
-def watch(file, start, end, seen):
+def watch(file, start, end, seen, where=None):
     """`media.movement`, kept beside the match: the same stretch of the same file is only watched once."""
+    where = [] if where is None else where
     kept = WORK / f"{name(Path(file))}.watched.npz"
     try:
         stat = os.stat(file)
     except OSError:
-        return media.movement(file, seen=seen, start=start, end=end)
-    mark = [stat.st_size, stat.st_mtime_ns, 1]  # the 1: raise it when movement is measured another way
+        return media.movement(file, seen=seen, start=start, end=end, where=where)
+    mark = [stat.st_size, stat.st_mtime_ns, 2]  # the last number: raise it when movement is measured another way
     try:
         with np.load(kept) as old:
             times = old["times"]
             if old["mark"].tolist() == mark and old["span"][0] <= start and (end or math.inf) <= old["span"][1]:
                 inside = (times >= start) & (times <= (end or math.inf))
+                moved, parts = old["moved"][inside].tolist(), old["where"][inside]  # both read before `where` is touched
+                where.extend(parts)
                 log.info("Picture: kept from an earlier run")
-                return (times[inside].tolist(), old["moved"][inside].tolist()) if inside.any() else None
-    except (OSError, ValueError, KeyError, EOFError, zipfile.BadZipFile):
+                return (times[inside].tolist(), moved) if inside.any() else None
+    except (OSError, ValueError, KeyError, EOFError, zipfile.BadZipFile, zlib.error):
         pass  # none kept yet, or unreadable: watch it
     ended = False
 
@@ -131,19 +135,20 @@ def watch(file, start, end, seen):
         ended = seen(seconds)
         return ended
 
-    moved = media.movement(file, seen=seeing, start=start, end=end)
+    moved = media.movement(file, seen=seeing, start=start, end=end, where=where)
     if moved:
         # shortcut: one stretch kept for each match, the latest; keep several if ranges get swapped back and forth
         upto = moved[0][-1] if ended else end or math.inf
         try:
             WORK.mkdir(parents=True, exist_ok=True)
-            np.savez(kept, mark=mark, span=[start, upto], times=moved[0], moved=moved[1])
+            parts = np.array(where, dtype=np.uint8).reshape(-1, 6, 8)
+            np.savez_compressed(kept, mark=mark, span=[start, upto], times=moved[0], moved=moved[1], where=parts)
         except OSError as error:
             log.info("Couldn't keep what was watched: %s", error)
     return moved
 
 
-def keep_numbers(file, whistles, sides, moved, loud=(), start=0):
+def keep_numbers(file, whistles, sides, moved, loud=(), start=0, where=()):
     """Everything the rallies were worked out from, in one file to send with the log. Numbers only: no sound, no picture."""
     if not Path(file).is_file():
         return
@@ -160,6 +165,8 @@ def keep_numbers(file, whistles, sides, moved, loud=(), start=0):
             # How loud the gym is, 5 times a second from `loud_from`: a cheer after a rally shows here
             loud=np.array(loud[: len(loud) // 15 * 15], dtype=np.float32).reshape(-1, 15).mean(axis=1),
             loud_from=start,
+            # Which parts of the picture moved at each of `times`: 6 rows of 8, each 0 to 255
+            where=np.array(where, dtype=np.uint8).reshape(-1, 6, 8),
         )
         log.info("Numbers to send with this log: %s, in the .work folder", out.name)
     except OSError as error:
@@ -222,11 +229,12 @@ def analyse(file, say=lambda step, share=None: None, start=0, end=None):
             until = seconds
             return True
 
-    moved = watch(file, start, until or end, seen)
+    where = []
+    moved = watch(file, start, until or end, seen, where)
     if until is not None:
         log.info("Ended early, at %s", clock(until))
         whistles = [whistle for whistle in whistles if whistle.end <= until]
-    keep_numbers(file, whistles, sides, moved, sound.level, start)
+    keep_numbers(file, whistles, sides, moved, sound.level, start, where)
     rallies = find_rallies(whistles, moved)
     log_match(whistles, moved, rallies)
     return rallies, None if (start, end, until) == (0, None, None) else (start, until or end or length)

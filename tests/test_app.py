@@ -70,17 +70,20 @@ class Analyse(unittest.TestCase):
     def test_watching_is_kept_for_next_time(self):
         calls = []
 
-        def movement(file, seen, start, end):
+        def movement(file, seen, start, end, where):
             calls.append((start, end))
             times = np.arange(start + 0.2, (end or 100) + 0.01, 0.2).tolist()
             times = times[: next((i for i, at in enumerate(times) if seen(at)), len(times)) + 1]
+            where.extend(np.full((len(times), 6, 8), 7, dtype=np.uint8))
             return times, [0.5] * len(times)
 
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(app, "WORK", Path(folder)), mock.patch.object(media, "movement", movement):
             match = Path(folder) / "match.mp4"
             match.write_bytes(b"one")
             whole = app.watch(match, 0, None, lambda s: False)
-            part = app.watch(match, 20, 30, lambda s: False)
+            where = []
+            part = app.watch(match, 20, 30, lambda s: False, where)
+            self.assertEqual(np.array(where).shape, (len(part[0]), 6, 8))  # kept along with it
             self.assertEqual((calls, [round(at, 3) for at in (whole[0][-1], part[0][0], part[0][-1])]), ([(0, None)], [100, 20, 30]))
             match.write_bytes(b"another match")
             app.watch(match, 0, 50, lambda s: False)
@@ -97,12 +100,12 @@ class Analyse(unittest.TestCase):
             match = Path(folder) / "match.mp4"
             match.write_bytes(b"")
             whistles = [Whistle(5.0, 5.5, 3700.0, 20.0), Whistle(12.0, 12.5, 3700.0, 20.0)]
-            app.keep_numbers(match, whistles, [(1.5, 2.0, np.zeros((2, 256)))], ([0.2, 0.4], [0.1, 0.3]), np.zeros(40), 60)
+            app.keep_numbers(match, whistles, [(1.5, 2.0, np.zeros((2, 256)))], ([0.2, 0.4], [0.1, 0.3]), np.zeros(40), 60, [np.zeros((6, 8), dtype=np.uint8)] * 2)
             app.keep_numbers(Path(folder) / "gone.mp4", whistles, [], None)
             (kept,) = (Path(folder) / ".work").iterdir()
             with np.load(kept) as numbers:
                 shapes = {key: numbers[key].shape for key in numbers}
-        self.assertEqual(shapes, {"whistles": (2, 4), "sides": (1, 2), "spectra": (1, 2, 256), "times": (2,), "moved": (2,), "loud": (2,), "loud_from": ()})
+        self.assertEqual(shapes, {"whistles": (2, 4), "sides": (1, 2), "spectra": (1, 2, 256), "times": (2,), "moved": (2,), "loud": (2,), "loud_from": (), "where": (2, 6, 8)})
 
     def test_no_sound(self):
         with mock.patch.object(media, "sound", playing([])):
@@ -126,7 +129,9 @@ class Analyse(unittest.TestCase):
 
 class Watching(unittest.TestCase):
     def test_goes_on_without_the_graphics_card_when_it_gives_up(self):
-        frames = [bytes([shade]) * (160 * 90) for shade in (0, 200, 0, 200)]
+        corner = np.zeros((90, 160), dtype=np.uint8)
+        corner[:15, 140:] = 200  # only the top right part of the picture
+        frames = [bytes([shade]) * (160 * 90) for shade in (0, 200, 0)] + [corner.tobytes()]
         asked = []
 
         class Ffmpeg:
@@ -144,7 +149,12 @@ class Watching(unittest.TestCase):
         says = b""
         with mock.patch("subprocess.Popen", Ffmpeg):
             with self.assertLogs("courtclip") as logged:
-                times, moved = media.movement("match.mp4", start=60)
+                where = []
+                times, moved = media.movement("match.mp4", start=60, where=where)
+        # The picture flips between black and bright, then only its top right part does. The card's half-read start is dropped
+        last = np.zeros((6, 8), dtype=int)
+        last[0, 7] = 255
+        self.assertEqual(np.array(where).tolist(), [np.full((6, 8), 255).tolist()] * 2 + [last.tolist()])
         self.assertEqual([line.split(":", 2)[2] for line in logged.output],
                          ["Couldn't read the picture with the graphics card, trying the processor", "Picture read by the processor"])
         self.assertEqual(len(asked), 2)
@@ -153,7 +163,7 @@ class Watching(unittest.TestCase):
             with mock.patch("subprocess.Popen", Ffmpeg), self.assertLogs("courtclip") as logged:
                 media.movement("match.mp4")
             self.assertEqual(logged.output, [f"INFO:courtclip:Picture read by the {who}"])
-        self.assertEqual(([round(at, 1) for at in times], moved), ([60.2, 60.4, 60.6], [1.0, 1.0, 1.0]))
+        self.assertEqual(([round(at, 1) for at in times], moved), ([60.2, 60.4, 60.6], [1.0, 1.0, 0.0]))
 
 
 class Progress(unittest.TestCase):
@@ -202,7 +212,7 @@ class Stop(unittest.TestCase):
             elif step != at[0]:
                 app.enough.clear()
 
-        def movement(file, seen, start, end):
+        def movement(file, seen, start, end, where):
             watched = next((s for s in range(1, 151) if seen(s)), end or 150)
             self.assertEqual(watched, at[1])
 

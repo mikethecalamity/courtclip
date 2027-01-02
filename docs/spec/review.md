@@ -33,8 +33,8 @@ mode (this look: Mike, Jan 1).
 - What was watched is kept beside the match in `.work`, so running the same stretch of the same file again, or a part of it,
   doesn't watch it again (Mike, Jan 2: anything that makes it faster).
 - Each run also saves the numbers the rallies were worked out from, in `.work`, to send with the log: every whistle with its
-  loudness, side and pitches, how much the picture moved, and how loud the gym was 5 times a second. Numbers only: no sound and
-  no picture (Mike, Jan 2).
+  loudness, side and pitches, how much the picture moved and in which parts of it (6 rows of 8), and how loud the gym was,
+  each 5 times a second. Numbers only: no sound and no picture (Mike, Jan 2).
 - The graphics card reads the video for the watching, when it can (Mike, Jan 2). If it gives up partway, the processor does it. The log
   says which of the two read it.
 - Under each clip a person can say how it **starts** and how it **ends**: Good, Early or Late for each. The buttons
