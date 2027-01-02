@@ -74,16 +74,14 @@ test("the rally with the fewest answers comes first", { skip }, async () => {
 });
 
 test("the match with the fewest answers comes first, but not the same match twice running", { skip }, async () => {
-  const [a, b, c] = ["aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc"];
-  for (const match of [a, b, c]) await send([[10, 20], [30, 40], [50, 60], [70, 80]], match);
+  const [a, b] = ["aaaaaaaaaaa", "bbbbbbbbbbb"], six = [[10, 20], [30, 40], [50, 60], [70, 80], [90, 100], [110, 120]];
   const give = async (n, times) => { const from = []; for (let i = 0; i < times; i++) { const rally = await next(n); from.push(rally.youtube); await call({ do: "answer", rater: person(n), rally: rally.id, ends: "good" }); } return from; };
-  const first = await give(1, 6);
-  assert.deepEqual([a, b, c].map((match) => first.filter((one) => one === match).length), [2, 2, 2]);  // kept level
-  first.forEach((match, at) => assert.notEqual(match, first[at + 1]));  // never twice running
-  await call({ do: "hide", youtube: c }, "owner-key-for-tests");
-  const behind = (await give(2, 1))[0];  // someone new: a and b are level, so either
-  const other = behind === a ? b : a;
-  assert.deepEqual(await give(3, 1), [other]);  // the one now behind
+  await send(six, b);
+  await give(1, 3);  // b is three ahead before a arrives
+  await send(six, a);
+  assert.deepEqual(await give(2, 3), [a, b, a]);  // the one behind, but never twice running
+  assert.deepEqual(await give(3, 1), [a]);  // a has 2 and b has 4: still a for someone new
+  assert.deepEqual(await give(4, 1), [a]);
 });
 
 test("now and then a rally someone else answered comes first, and otherwise the ones nobody has", { skip }, async (t) => {
