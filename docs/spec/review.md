@@ -49,10 +49,13 @@ mode (this look: Mike, Jan 1).
   about as big as the window allows with its buttons still on screen, and arrows for the previous and next clip at its
   sides (Mike, Jan 2: under it they were cut off). Start and End sit left under the clip, Also right. Previous and Next play
   the clip that comes up. **Show: All** brings back the grid. Picks and answers stay when the view changes.
-- **Mark your ref** (Mike, Jan 2: the camera doesn't move, so one box drawn on a still does for the whole match): once a
-  match's rallies are found, the page shows a picture from it to drag a box on, around the ref. The box is kept in `.work`
-  for that match. The next run watches the match again and saves, in the numbers file, which parts of the box's inside
-  moved, 5 times a second. Only collected so far: the rallies found don't use it yet.
+- **Mark your ref** (Mike, Jan 2: the camera doesn't move, so one box drawn on a still does for the whole match). The
+  first time a match is run, CourtClip stops after the download, shows a picture from the match and waits for a box
+  dragged around the ref, before the long watch (Mike, Jan 2: not a second run for it). **Another picture** shows a
+  different moment, **No ref in the picture** goes on without a box. The answer is kept in `.work` for that match, so it
+  asks once. After a run the same panel changes the box, and the next run then watches the match again. Which parts of
+  the box's inside moved is saved in the numbers file, 5 times a second. Only collected so far: the rallies found don't
+  use it yet.
 - One match at a time.
 - While a match is worked on, the page shows a progress bar for each step (Mike, Jan 1): downloading the video and the sound,
   listening for whistles, watching for the serves, and cutting the clips. A video file skips the downloads.

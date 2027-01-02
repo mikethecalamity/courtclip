@@ -104,7 +104,7 @@
 <main>
   <h1>CourtClip</h1>
   <form id="form">
-    <div><label for="link">Full match: a YouTube link, or a video file’s path</label><input id="link" type="text" required spellcheck="false" autocomplete="off" aria-describedby="how"></div>
+    <div><label for="link">Full match: a YouTube link, or a video file's path</label><input id="link" type="text" required spellcheck="false" autocomplete="off" aria-describedby="how"></div>
     <div><label for="from">From (optional)</label><input id="from" type="text" placeholder="0:00" pattern="\d+(:[0-5]\d){1,2}" title="Minutes and seconds into the video, like 12:30" autocomplete="off"></div>
     <div><label for="to">To (optional)</label><input id="to" type="text" placeholder="the end" pattern="\d+(:[0-5]\d){1,2}" title="Minutes and seconds into the video, like 25:00" autocomplete="off"></div>
     <div><label for="points">Points played (optional)</label><input id="points" type="number" min="1" max="999"></div>
@@ -117,10 +117,10 @@
     <p id="risk">Only if YouTube refuses a link. YouTube can limit accounts used for downloading, so a spare account is safest</p>
   </form>
   <section id="result">
-    <div><h2 id="title" hidden></h2><p id="status" role="status" aria-live="polite">The match’s longest rallies show up here, ready to pick</p>
+    <div><h2 id="title" hidden></h2><p id="status" role="status" aria-live="polite">The match's longest rallies show up here, ready to pick</p>
       <div id="working" hidden>
         <ul id="progress"></ul>
-        <button id="keep" type="button" class="quiet">Use what’s done so far</button>
+        <button id="keep" type="button" class="quiet">Use what's done so far</button>
         <button id="stop" type="button" class="quiet">Stop</button>
         <p id="note" role="status" aria-live="polite"></p>
       </div></div>
@@ -131,9 +131,9 @@
   </section>
   <details id="ref" hidden>
     <summary>Mark your ref</summary>
-    <p class="small">Drag a box around your ref, arms included. The next run then watches the match once more and measures how the ref moves at each whistle.</p>
+    <p class="small">Drag a box around your ref, arms included. CourtClip then measures how the ref moves at each whistle.</p>
     <div id="still"><img id="shot" alt="A picture from the match"><div id="box" hidden></div></div>
-    <p><button id="saveref" type="button" class="quiet" disabled>Save the box</button> <span id="refnote" role="status" aria-live="polite"></span></p>
+    <p><button id="saveref" type="button" class="quiet" disabled>Save the box</button> <button id="other" type="button" class="quiet">Another picture</button> <button id="noref" type="button" class="quiet">No ref in the picture</button> <span id="refnote" role="status" aria-live="polite"></span></p>
   </details>
   <div id="sorting" hidden><label for="sort">Sort by</label> <select id="sort"><option value="rank">Longest first</option><option value="start">Match order</option></select>
     <label for="show">Show</label> <select id="show"><option value="one">One at a time</option><option value="all">All</option></select><span id="place" role="status" aria-live="polite"></span></div>
@@ -154,7 +154,8 @@ const post = (path, body) => fetch(path, { method: "POST", headers: { "Content-T
   .catch(() => ({ ok: false, error: "CourtClip isn't running. Start it again." }));
 const seconds = (text) => text.trim() ? text.trim().split(":").reduce((sum, part) => sum * 60 + Number(part), 0) : null;
 const clock = (s) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
-let shown = "", listed = "", exporting = false, current = 0, ref = null;  // current: which clip is up, one at a time
+let shown = "", listed = "", exporting = false, current = 0, ref = null, asking = false;
+let picture = 0;  // which of ten moments of the match the ref's box is drawn on  // current: which clip is up, one at a time
 const picks = () => [...document.querySelectorAll("#list .pick input:checked")].map((box) => box.value);
 function count() {
   const n = picks().length;
@@ -225,6 +226,12 @@ function draw(state) {
   if (!working) { $("stop").disabled = false; $("note").textContent = ""; }
   $("keep").hidden = !state.steps.slice(-3).includes(state.step);  // half a download is no use
   if (working) bars(state);
+  // Asked once for each match, before the long watch; after that it's there to change
+  $("ref").hidden = !state.asking && !(done && state.rallies.length);
+  $("noref").hidden = !state.asking;
+  if (state.asking && !asking) { $("ref").open = true; ref = null; showBox(); $("shot").src = "/still?" + picture; $("refnote").textContent = "CourtClip is waiting for this"; $("saveref").disabled = true; }
+  if (asking && !state.asking) $("ref").open = false;  // answered: out of the way of the clips
+  asking = state.asking;
   const status = $("status");
   status.className = state.status === "error" ? "error" : "";
   const doing = state.step + "… A full match can take a while.";
@@ -304,12 +311,13 @@ function draw(state) {
   });
   current = 0;
   sort();
-  $("bar").hidden = $("sorting").hidden = $("ref").hidden = !state.rallies.length;
-  if (state.ref) { ref = state.ref; showBox(); $("refnote").textContent = "A box is saved for this match"; }
-  else { ref = null; showBox(); $("refnote").textContent = ""; }
+  $("bar").hidden = $("sorting").hidden = !state.rallies.length;
+  ref = state.ref;
+  showBox();
+  $("refnote").textContent = ref ? "A box is saved for this match" : "";
   $("saveref").disabled = true;
   $("shot").removeAttribute("src");
-  if ($("ref").open && state.rallies.length) $("shot").src = "/still?" + Date.now();
+  if ($("ref").open && state.rallies.length) $("shot").src = "/still?" + picture;
   $("exported").textContent = "";
   count();
 }
@@ -334,7 +342,7 @@ async function end(button, body, doing) {
   if (!answer.ok) { $(button).disabled = false; $("note").textContent = answer.error; }
 }
 $("stop").addEventListener("click", () => end("stop", {}, "Stopping…"));
-$("keep").addEventListener("click", () => end("keep", { keep: true, step }, "Going on with what’s done so far…"));
+$("keep").addEventListener("click", () => end("keep", { keep: true, step }, "Going on with what's done so far…"));
 $("window").addEventListener("click", async () => {
   const answer = await post("/signin", {});
   if (answer.ok) $("signin").checked = true;
@@ -360,7 +368,12 @@ function showBox() {
   $("box").hidden = !ref;
   if (ref) Object.assign($("box").style, { left: ref[0] * 100 + "%", top: ref[1] * 100 + "%", width: ref[2] * 100 + "%", height: ref[3] * 100 + "%" });
 }
-$("ref").addEventListener("toggle", () => { if ($("ref").open && !$("shot").getAttribute("src")) $("shot").src = "/still?" + Date.now(); });
+$("ref").addEventListener("toggle", () => { if ($("ref").open && !$("shot").getAttribute("src")) $("shot").src = "/still?" + picture; });
+$("other").addEventListener("click", () => { $("shot").src = "/still?" + ++picture; });
+$("noref").addEventListener("click", async () => {
+  const saved = await post("/ref", { box: null });
+  if (!saved.ok) $("refnote").textContent = saved.error;
+});
 $("still").addEventListener("pointerdown", (event) => {
   if (event.button || !$("shot").naturalWidth) return;  // no picture to draw on yet
   const edge = $("shot").getBoundingClientRect(), share = (e) => [(e.clientX - edge.left) / edge.width, (e.clientY - edge.top) / edge.height].map((s) => Math.min(1, Math.max(0, s)));
@@ -377,8 +390,9 @@ $("still").addEventListener("pointerdown", (event) => {
   $("still").addEventListener("lostpointercapture", () => $("still").removeEventListener("pointermove", drag), { once: true });
 });
 $("saveref").addEventListener("click", async () => {
+  if (!ref) return;
   const saved = await post("/ref", { box: ref });
-  $("refnote").textContent = saved.ok ? "Saved. Press Find rallies again to watch the ref" : saved.error;
+  $("refnote").textContent = !saved.ok ? saved.error : asking ? "Saved" : "Saved. Press Find rallies again to watch the ref";
   if (saved.ok) $("saveref").disabled = true;
 });
 for (const [button, step] of [["prev", -1], ["next", 1]]) $(button).addEventListener("click", () => { current += step; turn(true); });

@@ -5,6 +5,7 @@ Usage:
     python -m courtclip check LINK --points N  count the rallies in a match and compare with the points played
 """
 import argparse
+import functools
 import hashlib
 import json
 import logging
@@ -46,9 +47,10 @@ KINDS = ("not_rally", "two_serves", "highlight", "blooper")  # ticked or not
 OLD_LABELS = {"good": {"starts": "good", "ends": "good"}, "late": {"starts": "late"}, "long": {"ends": "late"},
               "short": {"ends": "early"}, "not": {"not_rally": True}}
 
-job = {"steps": [], "status": "idle", "step": "", "share": None, "title": "", "rallies": [], "error": "", "points": None, "found": 0, "span": None, "ref": None}
+job = {"steps": [], "status": "idle", "step": "", "share": None, "title": "", "rallies": [], "error": "", "points": None, "found": 0, "span": None, "ref": None, "asking": False}
 lock = threading.Lock()
 log = logging.getLogger("courtclip")
+answered = threading.Event()  # the ref's box was drawn, or there's no ref to draw it around
 stop, enough = threading.Event(), threading.Event()  # the page's two buttons: give up, or go on with what this step has so far
 
 
@@ -306,6 +308,21 @@ def right_box(box):
     return all(0 <= share <= 1 for share in box) and wide >= 0.01 and high >= 0.01 and left + wide <= 1 and top + high <= 1
 
 
+def asked_for_box(file):
+    """Whether this match's box was answered before, with a box or with "no ref". A damaged answer counts as none."""
+    try:
+        json.loads(box_file(file).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return True
+
+
+@functools.lru_cache(maxsize=4)
+def seconds_of(file):
+    """`media.length`, remembered: the page asks for a picture of the same match again and again."""
+    return media.length(file) or 0
+
+
 def read_box(file):
     """The box drawn around this match's ref, or None."""
     try:
@@ -343,6 +360,18 @@ def run(link, points, signed_in=False, start=0, end=None):
     try:
         file, title = fetch(link, say, signed_in)
         log.info("%s, %s, %s", title, clock(media.length(file) or 0), media.picture(file))
+        if not asked_for_box(file):  # the box has to be there before the long watch
+            answered.clear()
+            with lock:
+                job.update(file=str(file), asking=True)
+            log.info("Waiting for the ref's box")
+            try:
+                while not answered.wait(0.2):
+                    if stop.is_set():
+                        raise Stopped
+            finally:
+                with lock:
+                    job["asking"] = False
         rallies, span = analyse(file, say, start, end)
         top = rank(rallies)[:SHOWN]
         folder = WORK / name(file)
@@ -405,13 +434,15 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/state":
             with lock:
                 return self.send(200, {k: v for k, v in job.items() if k != "file"})
-        if self.path.split("?")[0] == "/still":  # a picture of the match on the page, to draw the ref's box on
+        if re.fullmatch(r"/still(\?\d{0,15})?", self.path):  # a picture of the match on the page, to draw the ref's box on
             if self.headers.get("Sec-Fetch-Site") not in (None, "same-origin", "none"):  # another website's page: it would start ffmpeg
                 return self.send(403, {"error": "local only"})
             with lock:
-                file, rallies = job.get("file"), job["rallies"]
+                file = job.get("file")
             try:
-                return self.send(200, media.still(file, rallies[0]["start"] if rallies else 0), "image/jpeg") if file else self.send(404, {"error": "not found"})
+                # The number asked for picks one of ten moments spread over the match: the ref isn't on the stand in all of them
+                at = seconds_of(file) * ((int(self.path[7:] or 0) + 2) % 10 + 0.5) / 10 if file else 0
+                return self.send(200, media.still(file, at), "image/jpeg") if file else self.send(404, {"error": "not found"})
             except (RuntimeError, OSError, subprocess.TimeoutExpired):
                 return self.send(404, {"error": "not found"})
         clip = re.fullmatch(r"/clip/([\w-]{1,80})/(\d{5}\.mp4)", self.path)
@@ -445,7 +476,7 @@ class Handler(BaseHTTPRequestHandler):
             with lock:
                 if job["status"] == "working":
                     return self.send(409, {"error": "Already working on a match"})
-                job.update(status="working", step="Starting", steps=STEPS if media.LINK.fullmatch(link) else STEPS[2:], share=None, rallies=[], error="", title="", points=None, found=0, span=None, ref=None, file=None)
+                job.update(status="working", step="Starting", steps=STEPS if media.LINK.fullmatch(link) else STEPS[2:], share=None, rallies=[], error="", title="", points=None, found=0, span=None, ref=None, file=None, asking=False)
                 stop.clear()
                 enough.clear()
             points = points if isinstance(points, int) and 0 < points < 1000 else None
@@ -472,7 +503,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/ref":
             with lock:
                 file, box = job.get("file"), body.get("box")
-                if not right_box(box):
+                if "box" not in body or box is not None and not right_box(box):  # None: there's no ref in the picture
                     return self.send(400, {"error": "That isn't a box inside the picture"})
                 if not file:
                     return self.send(400, {"error": "Find a match's rallies first"})
@@ -482,7 +513,8 @@ class Handler(BaseHTTPRequestHandler):
                 except OSError as error:
                     return self.send(500, {"error": f"Couldn't save the box: {error}"[:300]})
                 job["ref"] = box
-            log.info("Ref's box drawn: %s", " ".join(f"{share:.3f}" for share in box))
+            answered.set()
+            log.info("Ref's box: %s", " ".join(f"{share:.3f}" for share in box) if box else "none, no ref in the picture")
             return self.send(200, {})
         if self.path == "/label":
             with lock:

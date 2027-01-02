@@ -211,6 +211,22 @@ class Progress(unittest.TestCase):
 
 class Stop(unittest.TestCase):
     def setUp(self):
+        asked = mock.patch.object(app, "asked_for_box", return_value=True)
+        asked.start()
+        self.addCleanup(asked.stop)
+
+    def test_stop_while_it_waits_for_the_refs_box(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(app, "WORK", Path(folder)), mock.patch.object(app, "asked_for_box", return_value=False), \
+                mock.patch.object(app, "fetch", return_value=(Path(folder) / "match.mp4", "Match")), mock.patch.object(media, "length", return_value=60), \
+                mock.patch.object(media, "picture", return_value=""), mock.patch.object(app, "analyse") as analyse:
+            running = threading.Thread(target=app.run, args=("match.mp4", None))
+            running.start()
+            stop = time.monotonic() + 5
+            while not app.job["asking"] and time.monotonic() < stop:
+                time.sleep(0.01)
+            app.stop.set()
+            running.join(5)
+        self.assertEqual((app.job["status"], app.job["asking"], app.job.get("ref"), analyse.called), ("stopped", False, None, False))
         self.addCleanup(app.stop.clear)
         self.addCleanup(app.enough.clear)
         job = mock.patch.dict(app.job, status="working", step="", rallies=[])
@@ -272,6 +288,11 @@ class Stop(unittest.TestCase):
 
 
 class Log(unittest.TestCase):
+    def setUp(self):
+        asked = mock.patch.object(app, "asked_for_box", return_value=True)
+        asked.start()
+        self.addCleanup(asked.stop)
+
     def test_says_what_each_whistle_was_taken_for(self):
         whistles = [Whistle(t, t + 0.5, 3700.0, -20.0) for t in (5, 12, 21.4, 25.4)]
         with self.assertLogs("courtclip", "INFO") as logged:
@@ -349,23 +370,28 @@ class Page(unittest.TestCase):
                 app.job["status"] = "idle"
                 self.assertEqual(self.ask("POST", "/start", {"link": f'"{match}"'}), 200)  # Windows copies a path with quotes
                 stop = time.monotonic() + 5
+                while not app.job["asking"] and time.monotonic() < stop:  # a match it hasn't seen: it waits for the ref's box
+                    time.sleep(0.01)
+                self.assertEqual((app.job["asking"], app.job["status"], self.ask("POST", "/ref", {"box": None})), (True, "working", 200))
                 while app.job["status"] == "working" and time.monotonic() < stop:
                     time.sleep(0.01)
-                self.assertEqual(app.job["status"], "done", app.job["error"])
+                self.assertEqual((app.job["status"], app.job["asking"], app.read_box(match)), ("done", False, None), app.job["error"])
+                self.assertTrue(app.box_file(match).is_file())  # not asked again for this match
                 self.assertEqual(self.ask("GET", app.job["rallies"][0]["clip"]), 200)
 
     def test_the_refs_box_is_kept_for_the_match(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(app, "WORK", Path(folder)), mock.patch.dict(app.job, file=f"{folder}/match.mp4", rallies=[]):
             for box, status in (([0.8, 0.2, 0.1, 0.3], 200), ([0.95, 0.2, 0.1, 0.3], 400), ([0.1, 0.2, 0, 0.3], 400), ([-0.1, 0.2, 0.1, 0.3], 400),
-                                ([0.1, 0.2, 0.1], 400), ([0.1, 0.2, True, 0.3], 400), ("0.1 0.2 0.1 0.3", 400), (None, 400), ([10**400, 0, 0.5, 0.5], 400), ([0.1, 0.2, float("nan"), 0.3], 400)):
+                                ([0.1, 0.2, 0.1], 400), ([0.1, 0.2, True, 0.3], 400), ("0.1 0.2 0.1 0.3", 400), ([10**400, 0, 0.5, 0.5], 400), ([0.1, 0.2, float("nan"), 0.3], 400)):
                 self.assertEqual(self.ask("POST", "/ref", {"box": box}), status, box)
             self.assertEqual((app.read_box(f"{folder}/match.mp4"), app.job["ref"]), ([0.8, 0.2, 0.1, 0.3],) * 2)
+            self.assertEqual((self.ask("POST", "/ref", {}), self.ask("POST", "/ref", {"box": None}), app.read_box(f"{folder}/match.mp4")), (400, 200, None))
             app.box_file(f"{folder}/match.mp4").write_text("{")  # damaged: as if none was drawn
             self.assertIsNone(app.read_box(f"{folder}/match.mp4"))
             with mock.patch.object(media, "still", return_value=b"jpeg") as still:
                 self.assertEqual((self.ask("GET", "/still?1"), self.answer.read()), (200, b"jpeg"))
                 self.assertEqual(self.ask("GET", "/still", **{"Sec-Fetch-Site": "cross-site"}), 403)  # another website's page
-            self.assertEqual((still.call_count, still.call_args.args), (1, (f"{folder}/match.mp4", 0)))
+            self.assertEqual((still.call_count, still.call_args.args[0], self.ask("GET", "/still?x")), (1, f"{folder}/match.mp4", 404))
         with mock.patch.dict(app.job, file=None):
             self.assertEqual((self.ask("GET", "/still"), self.ask("POST", "/ref", {"box": [0.8, 0.2, 0.1, 0.3]})), (404, 400))
 
