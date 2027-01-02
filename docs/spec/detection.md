@@ -78,6 +78,11 @@ Two real matches from the same gym, one on each court, with the numbers taken fr
 - **The ref's box didn't help** (Jan 2, Mike's box on that match): how much moves inside it around a whistle is the same
   for this court's whistles as for the next court's (45 against 19 known ones). Players pass through the box in a rally,
   and that drowns the ref's arm. Reading the ref needs the shape of the movement, not the amount.
+- **A tighter box does tell them apart** (Jan 2, Mike's second box, around the ref's upper body only, 39 clips rated):
+  movement in it around a whistle is about four times higher for this court's point ends than for whistles that aren't
+  this court's, and one measure alone sorts 48 of 57 right, where the wide box sorted none. It is not in the rules yet:
+  added to the leave-out price the way whistle length is, it broke 4 to 6 of the 19 right clips for every clip it fixed.
+  Tell people to box the upper body, not the whole stand.
 - **The next court's whistles are heard shorter, and that is now used** (Jan 2). On that match the longest toot of a
   signal is 1.14 s for a real end and 0.75 s for a whistle that isn't this court's. A whistle shorter than the match's
   usual one now costs less to leave out, and a longer one more (`LONG` in `courtclip/rallies.py`), within a limit
