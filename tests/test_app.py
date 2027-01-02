@@ -97,12 +97,12 @@ class Analyse(unittest.TestCase):
             match = Path(folder) / "match.mp4"
             match.write_bytes(b"")
             whistles = [Whistle(5.0, 5.5, 3700.0, 20.0), Whistle(12.0, 12.5, 3700.0, 20.0)]
-            app.keep_numbers(match, whistles, [(1.5, 2.0, np.zeros((2, 256)))], ([0.2, 0.4], [0.1, 0.3]))
+            app.keep_numbers(match, whistles, [(1.5, 2.0, np.zeros((2, 256)))], ([0.2, 0.4], [0.1, 0.3]), np.zeros(40), 60)
             app.keep_numbers(Path(folder) / "gone.mp4", whistles, [], None)
             (kept,) = (Path(folder) / "work").iterdir()
             with np.load(kept) as numbers:
                 shapes = {key: numbers[key].shape for key in numbers}
-        self.assertEqual(shapes, {"whistles": (2, 4), "sides": (1, 2), "spectra": (1, 2, 256), "times": (2,), "moved": (2,)})
+        self.assertEqual(shapes, {"whistles": (2, 4), "sides": (1, 2), "spectra": (1, 2, 256), "times": (2,), "moved": (2,), "loud": (2,), "loud_from": ()})
 
     def test_no_sound(self):
         with mock.patch.object(media, "sound", playing([])):
@@ -315,6 +315,20 @@ class Page(unittest.TestCase):
                     time.sleep(0.01)
                 self.assertEqual(app.job["status"], "done", app.job["error"])
                 self.assertEqual(self.ask("GET", app.job["rallies"][0]["clip"]), 200)
+
+    def test_what_is_said_about_a_clip_is_kept(self):
+        rallies = [{"id": "00010.mp4", "start": 10.04, "end": 20.0}, {"id": "00030.mp4", "start": 30.0, "end": 41.26}]
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(app, "WORK", Path(folder)), mock.patch.dict(app.job, file=f"{folder}/match.mp4", rallies=rallies):
+            for said, status in (({"id": "00030.mp4", "label": "long"}, 200), ({"id": "00030.mp4", "blooper": True}, 200),
+                                 ({"id": "00030.mp4", "label": "short"}, 200), ({"id": "00030.mp4", "highlight": "yes"}, 400), ({"id": "00030.mp4"}, 400),
+                                 ({"id": "00010.mp4", "label": "nice"}, 400), ({"id": "00050.mp4", "label": "good"}, 400)):
+                self.assertEqual(self.ask("POST", "/label", said), status, said)
+            self.assertEqual(app.read_labels(f"{folder}/match.mp4"), {"30.0-41.3": {"start": 30.0, "end": 41.26, "label": "short", "blooper": True}})
+            self.assertEqual([rally.get("label") for rally in app.job["rallies"]], [None, "short"])
+            app.labels_file(f"{folder}/match.mp4").write_text("[1]")  # damaged: nothing may write over it
+            self.assertEqual(self.ask("POST", "/label", {"id": "00010.mp4", "label": "good"}), 500)
+            self.assertEqual(sorted(file.name for file in Path(folder).iterdir()), ["match.labels.json"])
+            self.assertEqual(app.labels_file(f"{folder}/match.mp4").read_text(), "[1]")
 
     def test_a_clip_can_be_skipped_through(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(app, "WORK", Path(folder)):

@@ -57,6 +57,12 @@
   .meta { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
   .meta .tile { min-width: 56px; padding: 0 8px; font-size: 20px; line-height: 32px; }
   .when { flex: 1; } .doubt { display: block; color: var(--text); font-weight: 500; }
+  .judge { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0 16px 16px; border: 0; }
+  .judge legend { padding: 0; margin-bottom: 8px; font-size: 14px; }
+  .judge label { display: flex; align-items: center; min-height: 36px; padding: 0 12px; border: 1px solid var(--field); border-radius: 8px; color: var(--text); cursor: pointer; }
+  .judge input { position: absolute; opacity: 0; }
+  .judge label:has(:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .judge label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
   .pick { display: flex; gap: 8px; align-items: center; min-height: 44px; padding-left: 12px; font-size: 16px; color: var(--text); cursor: pointer; }
   .pick input { width: 20px; height: 20px; }
   #bar { position: sticky; bottom: 0; background: var(--card); border-top: 1px solid var(--line); }
@@ -188,7 +194,7 @@ function draw(state) {
     else if (state.points) text += extra ? `. ${Math.abs(extra)} ${extra > 0 ? "more" : "fewer"} found than points played.` : ". One for every point played.";
     status.textContent = text;
   }
-  const key = JSON.stringify(state.rallies.map((r) => r.clip));
+  const key = JSON.stringify(state.rallies.map((r) => [r.clip, r.start, r.end]));
   if (key === listed) return;
   listed = key;
   const list = $("list");
@@ -205,7 +211,32 @@ function draw(state) {
     box.addEventListener("change", count);
     pick.append(box, "Pick");
     meta.append(make("div", "tile", `${Math.round(rally.end - rally.start)}s`), when, pick);
-    item.append(view, meta);
+    const judge = make("fieldset", "judge");
+    judge.append(make("legend", "", "Is this clip right?"));
+    for (const [value, text] of [["good", "Good"], ["long", "Too long"], ["short", "Too short"], ["not", "Not a rally"]]) {
+      const option = make("label", "");
+      const radio = Object.assign(make("input", ""), { type: "radio", name: "judge" + i, value, checked: rally.label === value });
+      radio.addEventListener("change", async () => {
+        const answer = await post("/label", { id: rally.id, label: value });
+        if (answer.ok) rally.label = value;
+        else { for (const other of judge.querySelectorAll("input")) other.checked = other.value === rally.label; $("exported").textContent = answer.error; }
+      });
+      option.append(radio, text);
+      judge.append(option);
+    }
+    const kind = make("fieldset", "judge");
+    kind.append(make("legend", "", "Worth posting as"));
+    for (const [key, text] of [["highlight", "Highlight"], ["blooper", "Blooper"]]) {
+      const option = make("label", "");
+      const box = Object.assign(make("input", ""), { type: "checkbox", checked: !!rally[key] });
+      box.addEventListener("change", async () => {
+        const answer = await post("/label", { id: rally.id, [key]: box.checked });
+        if (!answer.ok) { box.checked = !box.checked; $("exported").textContent = answer.error; }
+      });
+      option.append(box, text);
+      kind.append(option);
+    }
+    item.append(view, meta, judge, kind);
     list.append(item);
   });
   sort();

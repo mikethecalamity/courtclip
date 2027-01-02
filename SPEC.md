@@ -22,8 +22,8 @@ Each rule is written once; other files point to it.
 
 ## Status
 
-Built: the page on Mike's computer (paste a YouTube link or a video file's path, get the longest rallies, pick, export vertical clips), and a command that
-checks a match's rally count against its score. Rallies come from whistles, and from the players standing still before each serve. Not built: blooper flags, the website, uploading,
+Built: the page on Mike's computer (paste a YouTube link or a video file's path, get the longest rallies, say whether each is right, pick, export vertical clips), and a command that
+checks a match's rally count against its score. Rallies come from whistles, and from the players standing still before each serve. Not built: finding highlights and bloopers by itself, the website, uploading,
 Instagram posts, following the ball when cropping.
 
 **Not proven yet:** that the top clips are real rallies. The count has been checked on two matches and the whistles' names on one

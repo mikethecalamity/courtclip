@@ -26,7 +26,7 @@ import numpy as np
 
 from . import media, signin
 from .rallies import find_rallies, label, rank, signals
-from .whistles import HOP, SR, find_whistles, frames, side, spectrum
+from .whistles import HOP, SR, Frames, find_whistles, frames, side, spectrum
 
 HOME = Path.cwd()
 WORK, CLIPS, LOGS = HOME / "work", HOME / "clips", HOME / ".logs"
@@ -37,6 +37,10 @@ PAGE = (Path(__file__).parent / "page.html").read_bytes()
 
 # Each gets its own bar on the page. A file on this computer starts at the third
 STEPS = ("Downloading the video", "Downloading the sound", "Listening for whistles", "Watching for the serves", "Cutting the clips")
+
+# What a person can say about a clip: what a model learns from
+LABELS = ("good", "long", "short", "not")
+KINDS = ("highlight", "blooper")  # ticked or not, beside the label
 
 job = {"steps": [], "status": "idle", "step": "", "share": None, "title": "", "rallies": [], "error": "", "points": None, "found": 0, "span": None}
 lock = threading.Lock()
@@ -136,7 +140,7 @@ def watch(file, start, end, seen):
     return moved
 
 
-def keep_numbers(file, whistles, sides, moved):
+def keep_numbers(file, whistles, sides, moved, loud=(), start=0):
     """Everything the rallies were worked out from, in one file to send with the log. Numbers only: no sound, no picture."""
     if not Path(file).is_file():
         return
@@ -150,6 +154,9 @@ def keep_numbers(file, whistles, sides, moved):
             spectra=np.array([found[2] for found in sides], dtype=np.float32),
             times=moved[0] if moved else [],
             moved=moved[1] if moved else [],
+            # How loud the gym is, 5 times a second from `loud_from`: a cheer after a rally shows here
+            loud=np.array(loud[: len(loud) // 15 * 15], dtype=np.float32).reshape(-1, 15).mean(axis=1),
+            loud_from=start,
         )
         log.info("Numbers to send with this log: %s, in the work folder", out.name)
     except OSError as error:
@@ -185,7 +192,8 @@ def analyse(file, say=lambda step, share=None: None, start=0, end=None):
     if not parts:
         log.info("No sound in this video")
         return [], None if (start, end) == (0, None) else (start, end or length)
-    whistles = find_whistles(*(np.concatenate(column) for column in zip(*parts)))
+    sound = Frames(*(np.concatenate(column) for column in zip(*parts)))
+    whistles = find_whistles(*sound)
     whistles = [whistle._replace(start=whistle.start + start, end=whistle.end + start) for whistle in whistles]
 
     def going():
@@ -215,7 +223,7 @@ def analyse(file, say=lambda step, share=None: None, start=0, end=None):
     if until is not None:
         log.info("Ended early, at %s", clock(until))
         whistles = [whistle for whistle in whistles if whistle.end <= until]
-    keep_numbers(file, whistles, sides, moved)
+    keep_numbers(file, whistles, sides, moved, sound.level, start)
     rallies = find_rallies(whistles, moved)
     log_match(whistles, moved, rallies)
     return rallies, None if (start, end, until) == (0, None, None) else (start, until or end or length)
@@ -234,6 +242,28 @@ def name(file):
     downloaded also gets a mark made from where it is: one match's clips never replace another's."""
     plain = re.sub(r"[^\w-]+", "-", file.stem, flags=re.ASCII)[:60].strip("-") or "match"
     return plain if file.parent == WORK else f"{plain}-{hashlib.sha256(str(file).encode()).hexdigest()[:8]}"
+
+
+def labels_file(file):
+    return WORK / f"{name(Path(file))}.labels.json"
+
+
+def read_labels(file):
+    """What was said about this match's clips so far: {"from-to": {"start", "end", "label"}}, times in seconds.
+    A file that's there but can't be read is a ValueError: it's what a model learns from, so nothing may write over it."""
+    try:
+        found = json.loads(labels_file(file).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except OSError as error:
+        raise ValueError(str(error)) from error
+    if not isinstance(found, dict) or not all(isinstance(said, dict) for said in found.values()):
+        raise ValueError("not a list of clips")
+    return found
+
+
+def stretch_key(start, end):
+    return f"{start:.1f}-{end:.1f}"
 
 
 def run(link, points, signed_in=False, start=0, end=None):
@@ -265,11 +295,17 @@ def run(link, points, signed_in=False, start=0, end=None):
         folder = WORK / name(file)
         folder.mkdir(parents=True, exist_ok=True)
         shown = []
+        try:
+            said = read_labels(file)
+        except ValueError as error:
+            log.info("Couldn't read %s: %s", labels_file(file).name, error)
+            said = {}
         for place, rally in enumerate(top, 1):
             say(STEPS[4], (place - 1) / len(top))
             saved = f"{round(rally.start):05d}.mp4"
             media.cut(file, rally.start - LEAD, rally.end + TAIL, folder / saved)
-            shown.append({"id": saved, "clip": f"/clip/{folder.name}/{saved}", "start": rally.start, "end": rally.end, "doubt": rally.doubt})
+            shown.append({"id": saved, "clip": f"/clip/{folder.name}/{saved}", "start": rally.start, "end": rally.end, "doubt": rally.doubt,
+                          **{key: said.get(stretch_key(rally.start, rally.end), {}).get(key) for key in ("label", *KINDS)}})
             if enough.is_set():
                 log.info("Ended early: %d clips of %d", place, len(top))
                 break
@@ -370,6 +406,28 @@ class Handler(BaseHTTPRequestHandler):
             except (RuntimeError, OSError) as error:
                 log.exception("Sign-in window failed")
                 return self.send(500, {"error": str(error)[:300]})
+            return self.send(200, {})
+        if self.path == "/label":
+            with lock:
+                file, new = job.get("file"), {key: body[key] for key in ("label", *KINDS) if key in body}
+                place = next((place for place, rally in enumerate(job["rallies"], 1) if rally["id"] == body.get("id")), None)
+                right = new and new.get("label", LABELS[0]) in LABELS and all(isinstance(new.get(kind, False), bool) for kind in KINDS)
+                if not right:
+                    return self.send(400, {"error": "That isn't something to say about a clip"})
+                if not file or not place:
+                    return self.send(400, {"error": "That clip isn't on the page any more"})
+                rally = job["rallies"][place - 1]
+                key, kept = stretch_key(rally["start"], rally["end"]), labels_file(file)
+                try:  # shortcut: written while the page's other questions wait, a few KB; move it out if that's ever felt
+                    said = read_labels(file)
+                    said[key] = said.get(key, {}) | {"start": rally["start"], "end": rally["end"]} | new
+                    WORK.mkdir(parents=True, exist_ok=True)
+                    kept.with_suffix(".new").write_text(json.dumps(said, indent=1), encoding="utf-8")
+                    os.replace(kept.with_suffix(".new"), kept)  # all of it or none: a crash can't leave half a file
+                except (OSError, ValueError) as error:
+                    return self.send(500, {"error": f"Couldn't save that in {kept.name}: {error}"[:300]})
+                rally.update(new)
+            log.info("Clip #%d, %s to %s, said: %s", place, clock(rally["start"]), clock(rally["end"]), new)
             return self.send(200, {})
         if self.path == "/export":
             with lock:

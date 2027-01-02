@@ -15,7 +15,7 @@ Open work, in order. Delete an item when it's done; what was built goes in its t
 3. Tell this court's ref from the next court's: try the whistle's own loudness and pitches from the numbers
    file; if they don't, follow both games at once, or read the ref's hand signals inside a box drawn by hand
    (`docs/spec/detection.md`, "Wanted, not built"). Whistle sides were tried and don't (Jan 2).
-4. Blooper flags (`docs/spec/detection.md`, "Bloopers").
+4. Highlight and blooper flags, learned from ticked clips once there are enough (`docs/spec/detection.md`, "Bloopers").
 5. An Instagram frame to drag and resize on the clip, in place of the Crop and Zoom sliders (`docs/spec/clips.md`, "Wanted").
 6. Find the ball, then start and end a clip by when it's inside the frame (`docs/spec/clips.md`, "Wanted").
 7. Crop that follows the play, instead of one setting by hand. It needs the ball too.

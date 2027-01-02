@@ -75,6 +75,9 @@ Two real matches from the same gym, one on each court, with the numbers taken fr
 
 ## Wanted, not built
 
+- **Which set a clip is from** (Mike, Jan 2), when a whole match is given. Mike's guess is the long whistle that ends a set. On
+  the one match looked at that doesn't show: the longest whistles are mid-set, and with the next court's whistles there is never
+  more than 30 seconds of quiet. Counting rallies against each set's score would do it, once the rally count can be trusted.
 - **Read the ref's hand signals** (Mike, Jan 1): two thumbs up is a replay, another signal ends a real point. A signal right after a
   whistle would also show that the whistle was this court's. Mike can see them in his own 1080p video, but not every video will
   show them, so nothing may depend on it.
@@ -83,5 +86,6 @@ Two real matches from the same gym, one on each court, with the numbers taken fr
 
 ## Bloopers
 
-Not built. Harder than highlights: what's funny is a matter of taste. First guesses: very short rallies, and a ball that flies off at
-an odd angle. They'd be offered in the list to pick from, never posted on their own.
+Not built. Highlights and bloopers will be learned from the clips people tick on the page, once there are enough (Mike, Jan 2;
+`docs/spec/review.md`); nothing is trained yet. Bloopers are the harder one: what's funny is a matter of taste. First guesses: very
+short rallies, and a ball that flies off at an odd angle. They'd be offered in the list to pick from, never posted on their own.
