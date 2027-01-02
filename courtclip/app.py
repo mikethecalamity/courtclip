@@ -6,13 +6,16 @@ Usage:
 """
 import argparse
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 import functools
 import hashlib
+import itertools
 import json
 import logging
 import math
 import os
 import platform
+import queue
 import re
 import subprocess
 import threading
@@ -366,13 +369,16 @@ def teller():
     return say
 
 
+asks = itertools.count(1)
+
+
 def ask_for_box(file):
     """Waits for the ref's box on the page, the first time a match is run: it has to be there before the long watch."""
     if asked_for_box(file):
         return
     answered.clear()
     with lock:
-        job.update(file=str(file), asking=True)
+        job.update(file=str(file), asking=next(asks))  # a number of its own: the page can tell one match's question from the next
     log.info("Waiting for the ref's box")
     try:
         while not answered.wait(0.2):
@@ -384,57 +390,90 @@ def ask_for_box(file):
 
 
 def send_matches(links, signed_in=False):
-    """Several matches for the review site: every download and every ref's box first, so the long part needs nobody,
-    then each match's rallies are found and sent. No clips are cut. One match failing doesn't stop the others."""
+    """Several matches for the review site. Three things go on at once: a few videos download; each one that has
+    arrived asks for its ref's box; and each one with a box has its rallies found and sent, one at a time, since
+    watching takes the whole graphics card. No clips are cut. One match failing doesn't stop the others."""
     say = teller()
     matches = [{"title": link, "note": "Waiting", "failed": False, "done": False} for link in links]
+    files, arrived, boxed = {}, queue.SimpleQueue(), queue.SimpleQueue()
 
     def note(at, **what):
-        matches[at].update(what)  # only this thread writes it; the page gets copies
         with lock:
+            matches[at].update(what)
             job["matches"] = [dict(match) for match in matches]
 
-    def each(step, todo):
-        for at, link in enumerate(links):
-            if matches[at]["failed"]:
-                continue
-            try:
-                todo(at, link)
-            except Stopped:
-                raise
-            except Exception as error:
-                log.exception("Match %d failed while %s", at + 1, step)
-                note(at, note=(str(error) or type(error).__name__)[:300], failed=True, done=True)
-
-    files = {}
+    def failed(at, step, error):
+        log.error("Match %d failed while %s", at + 1, step, exc_info=error)
+        note(at, note=(str(error) or type(error).__name__)[:300], failed=True, done=True)
 
     def get(at, link):
-        note(at, note="Getting the video")
-        log.info("Match %d: getting the video", at + 1)
-        if not site.shows(site.video(link)):
-            raise RuntimeError("YouTube doesn't allow this video on other sites, or it's private: the review site couldn't show it")
-        files[at], title = fetch(link, say, signed_in)
-        note(at, title=title, note="Waiting for the ref's box")
-        log.info("Match %d: %s, %s, %s", at + 1, title, clock(media.length(files[at]) or 0), media.picture(files[at]))
-        ask_for_box(files[at])
-        with lock:
-            job["file"] = None  # its box is drawn: nothing on the page may change it during the long part
-        note(at, note="Ready")
+        def progress(step, share=None):
+            if stop.is_set():
+                raise Stopped
+            note(at, note=step if share is None else f"{step}, {share:.0%}")
 
-    def find(at, link):
-        note(at, note="Finding the rallies")
-        log.info("Match %d: finding the rallies", at + 1)
-        rallies, _ = analyse(files[at], say)
-        note(at, note="Sending")
-        added = site.send(site.video(link), [(rally.start, rally.end) for rally in rallies]) if rallies else 0  # the site takes no empty match
-        log.info("Match %d: %d rallies found, %d new on the site", at + 1, len(rallies), added)
-        note(at, note=f"{len(rallies)} rallies found, {added} new on the review site" if rallies else "No rallies found", done=True)
+        try:
+            progress("Getting the video")
+            if not site.shows(site.video(link)):
+                raise RuntimeError("YouTube doesn't allow this video on other sites, or it's private: the review site couldn't show it")
+            file, title = fetch(link, progress, signed_in)
+            log.info("Match %d: %s, %s, %s", at + 1, title, clock(media.length(file) or 0), media.picture(file))
+            note(at, title=title, note="Waiting for the ref's box")
+            files[at] = file
+        except Stopped:
+            pass
+        except Exception as error:
+            failed(at, "getting it", error)
+        finally:
+            arrived.put(at)
+
+    def find():
+        while (at := boxed.get()) is not None:
+            if stop.is_set():
+                continue
+            try:
+                note(at, note="Finding the rallies")
+                log.info("Match %d: finding the rallies", at + 1)
+                rallies, _ = analyse(files[at], say)
+                note(at, note="Sending")
+                added = site.send(site.video(links[at]), [(rally.start, rally.end) for rally in rallies]) if rallies else 0  # the site takes no empty match
+                log.info("Match %d: %d rallies found, %d new on the site", at + 1, len(rallies), added)
+                note(at, note=f"{len(rallies)} rallies found, {added} new on the review site" if rallies else "No rallies found", done=True)
+            except Stopped:
+                pass
+            except Exception as error:
+                failed(at, "finding its rallies", error)
+            with lock:
+                job.update(step="Waiting for the next match", share=None)  # not still "watching" while a box or a download is waited for
 
     log.info("%d matches for the review site, YouTube sign-in: %s", len(links), signed_in)
     try:
         note(0)
-        each("getting it", get)
-        each("finding its rallies", find)
+        finder = threading.Thread(target=find, daemon=True)
+        finder.start()
+        try:
+            with ThreadPoolExecutor(3) as getting:  # shortcut: three at once, YouTube may slow or refuse more
+                for at, link in enumerate(links):
+                    getting.submit(get, at, link)
+                for _ in links:
+                    while True:
+                        if stop.is_set():
+                            raise Stopped
+                        try:
+                            at = arrived.get(timeout=0.2)
+                            break
+                        except queue.Empty:
+                            pass
+                    if at in files:
+                        note(at, note="Draw the ref's box")
+                        ask_for_box(files[at])
+                        with lock:
+                            job["file"] = None  # its box is drawn: nothing on the page may change it during the long part
+                        note(at, note="Waiting its turn")
+                        boxed.put(at)
+        finally:
+            boxed.put(None)
+            finder.join()
         if stop.is_set():  # pressed during the last send
             raise Stopped
         with lock:
@@ -523,14 +562,15 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/state":
             with lock:
                 return self.send(200, {k: v for k, v in job.items() if k != "file"} | {"version": running()})
-        if re.fullmatch(r"/still(\?\d{0,15})?", self.path):  # a picture of the match on the page, to draw the ref's box on
+        # After &: only there to make the address new, so the browser asks again
+        if re.fullmatch(r"/still(\?\d{0,15}(&\d{1,15})?)?", self.path):  # a picture of the match on the page, to draw the ref's box on
             if self.headers.get("Sec-Fetch-Site") not in (None, "same-origin", "none"):  # another website's page: it would start ffmpeg
                 return self.send(403, {"error": "local only"})
             with lock:
                 file = job.get("file")
             try:
                 # The number asked for picks one of ten moments spread over the match: the ref isn't on the stand in all of them
-                at = seconds_of(file) * ((int(self.path[7:] or 0) + 2) % 10 + 0.5) / 10 if file else 0
+                at = seconds_of(file) * ((int(self.path[7:].split("&")[0] or 0) + 2) % 10 + 0.5) / 10 if file else 0
                 return self.send(200, media.still(file, at), "image/jpeg") if file else self.send(404, {"error": "not found"})
             except (RuntimeError, OSError, subprocess.TimeoutExpired):
                 return self.send(404, {"error": "not found"})
@@ -556,10 +596,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(400, {"error": "bad request"})
         if self.path == "/start":
             link, points = str(body.get("link", "")).strip().strip('"'), body.get("points")
-            links = list(dict.fromkeys(link.split()))  # several, for the review site: each once
+            links = link.split()  # several, for the review site
             if body.get("send") is True:
                 if not links or len(links) > 50 or not all(media.LINK.fullmatch(one) for one in links):
                     return self.send(400, {"error": "Only YouTube links can go to the review site, one on each line"})
+                links = list({site.video(one): one for one in links}.values())  # each video once, however its link is written
                 try:
                     site.settings()
                 except ValueError as error:
@@ -575,7 +616,7 @@ class Handler(BaseHTTPRequestHandler):
             with lock:
                 if job["status"] == "working":
                     return self.send(409, {"error": "Already working on a match"})
-                job.update(status="working", step="Starting", steps=STEPS[:4] if body.get("send") is True else STEPS if media.LINK.fullmatch(link) else STEPS[2:], share=None, rallies=[], error="", title="", points=None, found=0, span=None, ref=None, matches=[], file=None, asking=False)
+                job.update(status="working", step="Getting the videos" if body.get("send") is True else "Starting", steps=STEPS[2:4] if body.get("send") is True else STEPS if media.LINK.fullmatch(link) else STEPS[2:], share=None, rallies=[], error="", title="", points=None, found=0, span=None, ref=None, matches=[], file=None, asking=False)
                 stop.clear()
                 enough.clear()
             points = points if isinstance(points, int) and 0 < points < 1000 else None
@@ -630,6 +671,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(400, {"error": "That isn't a box inside the picture"})
                 if not file:
                     return self.send(400, {"error": "Find a match's rallies first"})
+                if "asking" in body and body["asking"] != job["asking"]:  # drawn on the picture of the match before
+                    return self.send(409, {"error": "That picture was another match's. Draw the box on this one"})
                 try:
                     WORK.mkdir(parents=True, exist_ok=True)
                     box_file(file).write_text(json.dumps(box), encoding="utf-8")
@@ -731,7 +774,7 @@ def main():
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        pass
+        stop.set()  # downloads still waiting their turn give up, so the window closes now
 
 
 if __name__ == "__main__":

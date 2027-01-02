@@ -372,7 +372,9 @@ class Page(unittest.TestCase):
                 stop = time.monotonic() + 5
                 while not app.job["asking"] and time.monotonic() < stop:  # a match it hasn't seen: it waits for the ref's box
                     time.sleep(0.01)
-                self.assertEqual((app.job["asking"], app.job["status"], self.ask("POST", "/ref", {"box": None})), (True, "working", 200))
+                asking = app.job["asking"]
+                self.assertEqual((self.ask("POST", "/ref", {"box": None, "asking": asking - 1}), app.job["asking"]), (409, asking))  # the match before's picture
+                self.assertEqual((app.job["status"], self.ask("POST", "/ref", {"box": None, "asking": asking})), ("working", 200))
                 while app.job["status"] == "working" and time.monotonic() < stop:
                     time.sleep(0.01)
                 self.assertEqual((app.job["status"], app.job["asking"], app.read_box(match)), ("done", False, None), app.job["error"])
@@ -389,7 +391,7 @@ class Page(unittest.TestCase):
             app.box_file(f"{folder}/match.mp4").write_text("{")  # damaged: as if none was drawn
             self.assertIsNone(app.read_box(f"{folder}/match.mp4"))
             with mock.patch.object(media, "still", return_value=b"jpeg") as still:
-                self.assertEqual((self.ask("GET", "/still?1"), self.answer.read()), (200, b"jpeg"))
+                self.assertEqual((self.ask("GET", "/still?1&1798875545258"), self.answer.read()), (200, b"jpeg"))
                 self.assertEqual(self.ask("GET", "/still", **{"Sec-Fetch-Site": "cross-site"}), 403)  # another website's page
             self.assertEqual((still.call_count, still.call_args.args[0], self.ask("GET", "/still?x")), (1, f"{folder}/match.mp4", 404))
         with mock.patch.dict(app.job, file=None):

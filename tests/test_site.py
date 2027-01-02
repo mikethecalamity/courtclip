@@ -81,9 +81,9 @@ class Several(unittest.TestCase):
             app.send_matches([ONE, TWO])
         return order, sent
 
-    def test_each_refs_box_comes_before_any_match_is_watched_and_one_failing_leaves_the_other(self):
+    def test_a_match_is_watched_only_once_its_ref_is_boxed_and_one_failing_leaves_the_other(self):
         order, sent = self.run_them(fetch=lambda link, say, signed_in: (Path(site.video(link) + ".mp4"), "Court"))
-        self.assertEqual(order, ["box", "box", "found", "found"])
+        self.assertEqual((order[0], sorted(order), len(sent)), ("box", ["box", "box", "found", "found"], 2))
         order, sent = self.run_them()
         self.assertEqual((order, sent), (["box", "found"], [("aaaaaaaaaaa", [(10.0, 20.0), (30.0, 45.5)])]))
         self.assertEqual(app.job["status"], "done")
@@ -97,6 +97,50 @@ class Several(unittest.TestCase):
         self.assertEqual((fetched, [video for video, _ in sent]), ([TWO], ["bbbbbbbbbbb"]))
         self.assertTrue(app.job["matches"][0]["failed"])
         self.assertIn("other sites", app.job["matches"][0]["note"])
+
+    def test_a_match_is_found_while_the_next_still_downloads(self):
+        found, let_go = threading.Event(), []
+
+        def fetch(link, say, signed_in):
+            if link == TWO:  # held back until the first match has been watched
+                let_go.append(found.wait(5))
+            return Path(site.video(link) + ".mp4"), "Court"
+
+        with mock.patch.object(app.log, "info", side_effect=lambda text, *more: found.set() if "rallies found" in text else None):
+            order, sent = self.run_them(fetch=fetch)
+        self.assertEqual((let_go, order, len(sent)), ([True], ["box", "found", "box", "found"], 2))
+
+    def test_stop_while_one_is_watched_skips_the_one_waiting_its_turn(self):
+        watched = []
+
+        def analyse(file, say):
+            watched.append((file.name, app.job["file"]))  # nothing on the page can change a box now
+            app.stop.set()
+            say("Watching for the serves")
+
+        with mock.patch.object(app, "fetch", lambda link, say, signed_in: (Path(site.video(link) + ".mp4"), "Court")), mock.patch.object(app, "ask_for_box", lambda file: None), \
+                mock.patch.object(app, "analyse", analyse), mock.patch.object(media, "length", return_value=60), mock.patch.object(media, "picture", return_value=""), \
+                mock.patch.object(site, "shows", return_value=True), mock.patch.object(site, "send") as send:
+            running = threading.Thread(target=app.send_matches, args=([ONE, TWO],))
+            running.start()
+            running.join(5)
+        self.assertEqual((running.is_alive(), len(watched), watched[0][1], send.called, app.job["status"]), (False, 1, None, False, "stopped"))
+
+    def test_each_match_asks_for_its_box_with_a_number_of_its_own(self):
+        asked = []
+
+        def answer():  # the page: notes the number it was asked with, then saves a box
+            asked.append(app.job["asking"])
+            app.answered.set()
+
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(app, "asked_for_box", return_value=False):
+            for match in ("one.mp4", "two.mp4"):
+                page = threading.Timer(0.1, answer)
+                page.start()
+                app.ask_for_box(Path(folder) / match)
+                page.join()
+                self.assertIs(app.job["asking"], False)
+        self.assertTrue(asked[0] and asked[1] and asked[0] != asked[1], asked)
 
     def test_stop_ends_all_of_them(self):
         def fetch(link, say, signed_in):
@@ -146,12 +190,12 @@ class Page(unittest.TestCase):
 
     def test_several_links_start_once_each(self):
         with mock.patch.object(site, "settings", return_value=("https://review.example", "made-up-key-0123456789")), mock.patch.object(app, "send_matches") as started:
-            self.assertEqual(self.ask("/start", {"link": f"{ONE}\n {TWO}\n{ONE}\n", "send": True, "signin": True})[0], 200)
+            self.assertEqual(self.ask("/start", {"link": f"{ONE}\n {TWO}\nhttps://youtu.be/aaaaaaaaaaa?t=30\n", "send": True, "signin": True})[0], 200)
             for _ in range(100):
                 if started.called:
                     break
                 threading.Event().wait(0.02)
-        started.assert_called_once_with([ONE, TWO], True)
+        started.assert_called_once_with(["https://youtu.be/aaaaaaaaaaa?t=30", TWO], True)  # one video once, however its link is written
 
     def test_the_sites_answers_are_kept_beside_the_matches(self):
         said = {"aaaaaaaaaaa": [{"start": 10, "end": 20, "rater": "someone", "ends": "late", "disagreed": True, "at": "2027-01-02T15:04:00.000Z"},

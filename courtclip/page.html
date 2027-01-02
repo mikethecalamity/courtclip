@@ -127,7 +127,7 @@
       <label class="tick"><input id="send" type="checkbox" aria-describedby="sending"> Send to the review site</label>
       <button id="answers" type="button" class="quiet">Get the site's answers</button>
     </div>
-    <p id="sending" class="small" style="margin: -12px 0 0">For several matches: one YouTube link on each line. You box each ref first, then it finds every match's rallies and sends them. No clips are cut here</p>
+    <p id="sending" class="small" style="margin: -12px 0 0">For several matches: one YouTube link on each line. They download a few at a time. You box each ref as its video arrives, and each match's rallies are found and sent once its box is drawn. No clips are cut here</p>
   </form>
   </details>
   <section id="result">
@@ -169,6 +169,7 @@ const post = (path, body) => fetch(path, { method: "POST", headers: { "Content-T
   .catch(() => ({ ok: false, error: "CourtClip isn't running. Start it again." }));
 const clock = (s) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
 let shown = "", listed = "", exporting = false, current = 0, ref = null, asking = false;
+const still = () => `/still?${picture}&${Date.now()}`;  // a new address each time: the same one would keep showing the last match's picture
 let picture = 0;  // which of ten moments of the match the ref's box is drawn on  // current: which clip is up, one at a time
 // A clip nobody has said anything about: new, or its start or end moved since it was rated
 const unrated = (rally) => !rally.starts && !rally.ends && !rally.not_rally;
@@ -252,12 +253,12 @@ function draw(state) {
   }));
   $("working").hidden = !working;
   if (!working) { $("stop").disabled = false; $("note").textContent = ""; }
-  $("keep").hidden = !state.steps.slice(many ? -2 : -3).includes(state.step);  // half a download is no use
+  $("keep").hidden = !state.steps.slice(-3).includes(state.step) || state.step.startsWith("Downloading");  // half a download is no use
   if (working) bars(state);
   // Asked once for each match, before the long watch; after that it's there to change
   $("ref").hidden = !state.asking && !(done && state.rallies.length);
   $("noref").hidden = !state.asking;
-  if (state.asking && !asking) { $("ref").open = true; ref = null; showBox(); $("shot").src = "/still?" + picture; $("refnote").textContent = "CourtClip is waiting for this"; $("saveref").disabled = true; }
+  if (state.asking && state.asking !== asking) {  // each match asks with its own number $("ref").open = true; ref = null; showBox(); picture = 0; $("shot").src = still(); $("refnote").textContent = "CourtClip is waiting for this"; $("saveref").disabled = true; }
   if (asking && !state.asking) $("ref").open = false;  // answered: out of the way of the clips
   asking = state.asking;
   const status = $("status");
@@ -358,7 +359,7 @@ function draw(state) {
   $("refnote").textContent = ref ? "A box is saved for this match" : "";
   $("saveref").disabled = true;
   $("shot").removeAttribute("src");
-  if ($("ref").open && state.rallies.length) $("shot").src = "/still?" + picture;
+  if ($("ref").open && state.rallies.length) $("shot").src = still();
   $("exported").textContent = "";
   count();
 }
@@ -415,10 +416,10 @@ function showBox() {
   $("box").hidden = !ref;
   if (ref) Object.assign($("box").style, { left: ref[0] * 100 + "%", top: ref[1] * 100 + "%", width: ref[2] * 100 + "%", height: ref[3] * 100 + "%" });
 }
-$("ref").addEventListener("toggle", () => { if ($("ref").open && !$("shot").getAttribute("src")) $("shot").src = "/still?" + picture; });
-$("other").addEventListener("click", () => { $("shot").src = "/still?" + ++picture; });
+$("ref").addEventListener("toggle", () => { if ($("ref").open && !$("shot").getAttribute("src")) $("shot").src = still(); });
+$("other").addEventListener("click", () => { picture += 1; $("shot").src = still(); });
 $("noref").addEventListener("click", async () => {
-  const saved = await post("/ref", { box: null });
+  const saved = await post("/ref", { box: null, asking });
   if (!saved.ok) $("refnote").textContent = saved.error;
 });
 $("still").addEventListener("pointerdown", (event) => {
@@ -438,7 +439,7 @@ $("still").addEventListener("pointerdown", (event) => {
 });
 $("saveref").addEventListener("click", async () => {
   if (!ref) return;
-  const saved = await post("/ref", { box: ref });
+  const saved = await post("/ref", { box: ref, asking });
   $("refnote").textContent = !saved.ok ? saved.error : asking ? "Saved" : "Saved. Press Find rallies again to watch the ref";
   if (saved.ok) $("saveref").disabled = true;
 });

@@ -67,11 +67,15 @@ mode (this look: Mike, Jan 1).
 - **Sort by: Not rated first**, and a count of clips not rated yet beside it (Mike, Jan 2: after a change to the rules, to
   see which clips are new). Answers are kept by a clip's start and end, so a clip that moved comes back without any.
 - One match at a time, except for the review site. With **Send to the review site** ticked, the box takes several YouTube
-  links, one on each line (Mike, Jan 2: eight matches to start with, from two courts in two gyms). For every match
-  first, CourtClip checks YouTube allows the video on other sites, downloads it and waits for its ref's box; only then
-  does it find each match's rallies, which needs nobody, and send every rally's start and end to the site. No clips are
-  cut. A match that fails is marked in the list and the others go on. A
-  video file can't be sent: the site plays from YouTube.
+  links, one on each line (Mike, Jan 2: eight matches to start with, from two courts in two gyms). Three things then go
+  on at once (Mike, Jan 2: keep downloading while a box is waited for, and start on a match as soon as its box is
+  drawn). Three videos download at a time, after a check that YouTube allows each on other sites. Each video that has
+  arrived asks for its ref's box, one after another. Each match with a box has its rallies found and every rally's
+  start and end sent to the site, one match at a time: watching takes the whole graphics card, and listening is a few
+  seconds. The list shows where each match stands. No clips are cut. A match that fails is marked in the list and the
+  others go on. A video file can't be sent: the site plays from YouTube.
+- The picture for a ref's box is asked for at a new address every time. The same address made the browser keep the
+  last match's picture (Mike, Jan 2: the second match showed the first one's gym).
 - **Get the site's answers** saves what people said there in `.work/review-answers.json`, by video and by rally start and
   end, to send with a log. Rallies people disagreed on are marked, and listed at the top as links under `recheck`, for
   Mike to judge himself (Mike, Jan 2). It also says how many people rated and how many rallies each, to see whether
