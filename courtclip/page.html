@@ -258,7 +258,7 @@ function draw(state) {
   // Asked once for each match, before the long watch; after that it's there to change
   $("ref").hidden = !state.asking && !(done && state.rallies.length);
   $("noref").hidden = !state.asking;
-  if (state.asking && state.asking !== asking) {  // each match asks with its own number $("ref").open = true; ref = null; showBox(); picture = 0; $("shot").src = still(); $("refnote").textContent = "CourtClip is waiting for this"; $("saveref").disabled = true; }
+  if (state.asking && state.asking !== asking) { $("ref").open = true; ref = null; showBox(); picture = 0; $("shot").src = still(); $("refnote").textContent = "CourtClip is waiting for this"; $("saveref").disabled = true; }
   if (asking && !state.asking) $("ref").open = false;  // answered: out of the way of the clips
   asking = state.asking;
   const status = $("status");
