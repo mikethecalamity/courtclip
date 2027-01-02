@@ -47,12 +47,21 @@
   #sorting { margin: 0 0 16px; } #sorting label + select + label { margin-left: 16px; } #sort, #show { font: inherit; height: 44px; margin-left: 8px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--field); background: var(--raised); color: var(--text); }
   #list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
   /* One at a time: big enough to see the play without going full screen, small enough that its buttons stay on screen */
-  #list.one { display: block; }
+  #stage:has(.one) { display: flex; justify-content: center; align-items: center; gap: 12px; }
+  #list.one { display: block; min-width: 0; flex: 0 1 max(min(100%, 640px), min(1120px, (100vh - 340px) * var(--shape, 1.7778))); }
   #list.one .card { display: none; }
-  #list.one .card.current { display: block; max-width: max(320px, min(960px, (100vh - 440px) * var(--shape, 1.7778))); margin: 0 auto; }
-  #turn { display: flex; justify-content: center; align-items: center; gap: 16px; margin: 16px 0; }
-  #turn button { min-width: 112px; height: 44px; }
-  #turn [aria-disabled=true] { color: var(--dim); cursor: default; }
+  /* Start and End on the left, Also on the right: two rows under the clip, not three */
+  #list.one .card.current { display: grid; grid-template-columns: 1fr auto; }
+  #list.one .view, #list.one .meta { grid-column: 1 / -1; }
+  #list.one .judge:last-child { grid-column: 2; grid-row: 3 / 5; align-self: start; max-width: 300px; }
+  #stage > button { flex: none; width: 48px; height: 96px; padding: 0; font-size: 32px; line-height: 1; }
+  #stage > [aria-disabled=true] { color: var(--dim); cursor: default; }
+  #place { margin-left: 16px; color: var(--dim); }
+  @media (max-width: 720px) {
+    #stage:has(.one) { flex-wrap: wrap; } #list.one { flex-basis: 100%; order: -1; }
+    #stage > button { width: 112px; height: 44px; }
+    #list.one .card.current { display: block; }
+  }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
   .card:has(.pick :checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
   .view { position: relative; overflow: hidden; aspect-ratio: var(--shape, 1.7778); background: #000; }
@@ -116,9 +125,8 @@
     </dl>
   </section>
   <div id="sorting" hidden><label for="sort">Sort by</label> <select id="sort"><option value="rank">Longest first</option><option value="start">Match order</option></select>
-    <label for="show">Show</label> <select id="show"><option value="one">One at a time</option><option value="all">All</option></select></div>
-  <ul id="list"></ul>
-  <div id="turn" role="group" aria-label="Which clip" hidden><button id="prev" type="button" class="quiet">Previous</button><span id="place" role="status" aria-live="polite"></span><button id="next" type="button" class="quiet">Next</button></div>
+    <label for="show">Show</label> <select id="show"><option value="one">One at a time</option><option value="all">All</option></select><span id="place" role="status" aria-live="polite"></span></div>
+  <div id="stage"><button id="prev" type="button" class="quiet" aria-label="Previous clip" hidden>&lsaquo;</button><ul id="list"></ul><button id="next" type="button" class="quiet" aria-label="Next clip" hidden>&rsaquo;</button></div>
 </main>
 <div id="bar" hidden>
   <div class="row">
@@ -160,12 +168,12 @@ function turn(play = false) {
   const cards = [...$("list").children], one = $("show").value === "one";
   current = Math.max(0, Math.min(current, cards.length - 1));
   $("list").classList.toggle("one", one);
-  $("turn").hidden = !one || !cards.length;
+  $("prev").hidden = $("next").hidden = !one || !cards.length;
   cards.forEach((card, i) => {
     card.classList.toggle("current", i === current);
     if (one && i !== current) card.querySelector("video").pause();
   });
-  $("place").textContent = `Clip ${current + 1} of ${cards.length}`;
+  $("place").textContent = one && cards.length ? `Clip ${current + 1} of ${cards.length}` : "";
   // Dimmed at the ends, not switched off: a button that switches off under the keyboard loses the person's place
   $("prev").ariaDisabled = current === 0;
   $("next").ariaDisabled = current >= cards.length - 1;

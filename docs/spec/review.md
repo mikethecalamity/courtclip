@@ -46,7 +46,8 @@ mode (this look: Mike, Jan 1).
   the match in `.work`, as the stretch's times and what was chosen, and shows again the next time that stretch comes up as a
   clip. It's in the log too. Label files from before start and end were asked apart are read as they were meant.
 - Clips show **one at a time** (Mike, Jan 2: a small clip is too small to judge and full screen hides the buttons): one clip
-  about as big as the window allows with its buttons still on screen, and **Previous** and **Next** under it. Previous and Next play
+  about as big as the window allows with its buttons still on screen, and arrows for the previous and next clip at its
+  sides (Mike, Jan 2: under it they were cut off). Start and End sit left under the clip, Also right. Previous and Next play
   the clip that comes up. **Show: All** brings back the grid. Picks and answers stay when the view changes.
 - One match at a time.
 - While a match is worked on, the page shows a progress bar for each step (Mike, Jan 1): downloading the video and the sound,
