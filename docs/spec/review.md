@@ -90,6 +90,8 @@ mode (this look: Mike, Jan 1).
   answers, and **Take off the site** beside it (Mike, Jan 2: too many from one court, not enough from the other). A
   match taken off isn't handed to anyone again. Its answers are kept and still come with the download, and sending the
   match again puts it back.
+- Beside the buttons the page says how many answers the last fetch brought and when, "From the review site: 68 answers, as
+  of 2027-01-02 09:10", read from the last line of the log below; it changes with every fetch (Mike, Jan 2).
 - **Get the site's answers** saves what people said there in `.work/review-answers.json`, by video and by rally start and
   end, to send with a log. Rallies people disagreed on are marked, and listed at the top as links under `recheck`, for
   Mike to judge himself (Mike, Jan 2). It also says how many people rated and how many rallies each, to see whether

@@ -292,6 +292,16 @@ def move_old_work(old, new):
 SIGNALS = ("Serve", "Point left", "Point right", "No signal", "Can't tell")
 
 
+def pulled():
+    """The last time the site's answers were fetched, as the page shows it: "68 answers, as of 2027-01-02 09:10". "" if never."""
+    try:
+        last = (WORK / "review-log.txt").read_text(encoding="utf-8").splitlines()[-1]
+    except (OSError, IndexError):
+        return ""
+    found = re.match(r"(\d{4}-\d\d-\d\d \d\d:\d\d)  (\d+) answers", last)
+    return f"{found[2]} answers, as of {found[1]}" if found else ""
+
+
 def signals_file(file):
     return WORK / f"{name(Path(file))}.signals.json"
 
@@ -644,7 +654,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, PAGE, "text/html; charset=utf-8")
         if self.path == "/state":
             with lock:
-                return self.send(200, {k: v for k, v in job.items() if k != "file"} | {"version": running()})
+                return self.send(200, {k: v for k, v in job.items() if k != "file"} | {"version": running(), "pulled": pulled()})
         # After &: only there to make the address new, so the browser asks again
         if re.fullmatch(r"/still(\?\d{0,15}(&\d{1,15})?)?", self.path):  # a picture of the match on the page, to draw the ref's box on
             if self.headers.get("Sec-Fetch-Site") not in (None, "same-origin", "none"):  # another website's page: it would start ffmpeg

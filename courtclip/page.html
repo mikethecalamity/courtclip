@@ -131,7 +131,7 @@
     <p id="risk">Only if YouTube refuses a link. YouTube can limit accounts used for downloading, so a spare account is safest</p>
     <div class="tick">
       <label class="tick"><input id="send" type="checkbox" aria-describedby="sending"> Send to the review site</label>
-      <span><button id="onsite" type="button" class="quiet">What's on the site</button> <button id="answers" type="button" class="quiet">Get the site's answers</button></span>
+      <span><span id="pulled" class="small" style="margin-right: 8px"></span><button id="onsite" type="button" class="quiet">What's on the site</button> <button id="answers" type="button" class="quiet">Get the site's answers</button></span>
     </div>
     <p id="sending" class="small" style="margin: -12px 0 0">For several matches: one YouTube link on each line. They download one after another. You box each ref as its video arrives, and each match's rallies are found and sent once its box is drawn. No clips are cut here. More links can be added while it runs</p>
   </form>
@@ -257,6 +257,7 @@ function draw(state) {
   shown = now;
   const working = state.status === "working", done = state.status === "done";
   $("version").textContent = state.version;  // which CourtClip is running: the same words start the log
+  $("pulled").textContent = state.pulled ? `From the review site: ${state.pulled}` : "";
   $("go").disabled = working && !state.adding;  // more matches can join a run for the review site
   const many = state.matches.length > 0;  // a run for the review site: a line for each match, no clips and no score
   $("title").hidden = !done;

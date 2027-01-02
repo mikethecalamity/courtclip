@@ -238,7 +238,9 @@ class Page(unittest.TestCase):
                                 {"start": 40, "end": 50, "rater": "someone", "ends": "good", "disagreed": False, "at": "2027-01-03T09:30:00.000Z"}], "bbbbbbbbbbb": []}
         local = lambda stamp: f"{datetime.fromisoformat(stamp).astimezone():%Y-%m-%d %H:%M}"
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(app, "WORK", Path(folder) / ".work"), mock.patch.object(site, "answers", return_value=said):
+            self.assertEqual(app.pulled(), "")  # never fetched
             status, answer = self.ask("/answers", {})
+            self.assertRegex(app.pulled(), r"^3 answers, as of \d{4}-\d\d-\d\d \d\d:\d\d$")  # what the page shows under the buttons
             self.assertEqual((status, answer["answers"], answer["matches"]), (200, 3, 2))
             self.assertEqual((answer["recheck"], answer["people"]), (1, [2, 1]))
             self.ask("/answers", {})
