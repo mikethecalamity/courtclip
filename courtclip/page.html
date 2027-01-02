@@ -12,7 +12,7 @@
   * { box-sizing: border-box; }
   body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; font: 16px/24px system-ui, sans-serif; background: var(--bg); color: var(--text); font-variant-numeric: tabular-nums; }
   main { flex: 1; width: 100%; max-width: 1440px; margin: 0 auto; padding: 24px; }
-  h1 { font-size: 18px; font-weight: 600; margin: 0 0 16px; }
+  h1 { font-size: 18px; font-weight: 600; margin: 0 0 16px; } h1 .small { font-weight: 400; margin-left: 8px; }
   h2 { font-size: 28px; line-height: 32px; font-weight: 500; margin: 0 0 8px; overflow-wrap: anywhere; }
   label, dt, .when, #how, #risk, .small { font-size: 14px; line-height: 20px; color: var(--dim); }
   form { display: grid; grid-template-columns: 1fr 112px 112px 176px auto; gap: 16px; align-items: end; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
@@ -102,7 +102,7 @@
 </head>
 <body>
 <main>
-  <h1>CourtClip</h1>
+  <h1>CourtClip <span id="version" class="small"></span></h1>
   <form id="form">
     <div><label for="link">Full match: a YouTube link, or a video file's path</label><input id="link" type="text" required spellcheck="false" autocomplete="off" aria-describedby="how"></div>
     <div><label for="from">From (optional)</label><input id="from" type="text" placeholder="0:00" pattern="\d+(:[0-5]\d){1,2}" title="Minutes and seconds into the video, like 12:30" autocomplete="off"></div>
@@ -220,6 +220,7 @@ function draw(state) {
   if (now === shown) return;
   shown = now;
   const working = state.status === "working", done = state.status === "done";
+  $("version").textContent = state.version;  // which CourtClip is running: the same words start the log
   $("go").disabled = working;
   $("title").hidden = $("score").hidden = !done;
   $("working").hidden = !working;

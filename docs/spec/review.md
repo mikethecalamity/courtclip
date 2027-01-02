@@ -58,6 +58,8 @@ mode (this look: Mike, Jan 1).
   asks once. After a run the same panel changes the box, and the next run then watches the match again. Which parts of
   the box's inside moved is saved in the numbers file, 5 times a second. Only collected so far: the rallies found don't
   use it yet.
+- The page's heading, the window it was started from and the first line of the log all say which CourtClip is running: its
+  commit and when that was made (Mike, Jan 2: to know the right one is running after a pull).
 - One match at a time.
 - While a match is worked on, the page shows a progress bar for each step (Mike, Jan 1): downloading the video and the sound,
   listening for whistles, watching for the serves, and cutting the clips. A video file skips the downloads.

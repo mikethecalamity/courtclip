@@ -63,6 +63,16 @@ def clock(seconds):
     return f"{tenths // 600}:{tenths // 10 % 60:02d}.{tenths % 10}"
 
 
+@functools.lru_cache(maxsize=None)
+def running():
+    """Which CourtClip this is: its git commit and when that was made, as "13e120c 2027-01-02 04:58". "?" without git (a ZIP)."""
+    try:
+        told = subprocess.run(["git", "log", "-1", "--format=%h %cd", "--date=format-local:%Y-%m-%d %H:%M"], cwd=Path(__file__).parent, capture_output=True, text=True)
+    except OSError:
+        return "?"
+    return told.stdout.strip() or "?"
+
+
 def start_log():
     """A file for this run, to paste into a chat when a clip comes out wrong. Never log a sign-in's cookies."""
     file = LOGS / f"{datetime.now():%Y-%m-%d-%H%M%S}.log"
@@ -74,11 +84,7 @@ def start_log():
     handler.setFormatter(logging.Formatter("%(asctime)s %(message)s", "%H:%M:%S"))
     log.addHandler(handler)
     log.setLevel(logging.INFO)
-    try:
-        commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=Path(__file__).parent, capture_output=True, text=True).stdout.strip()
-    except OSError:  # no git: downloaded as a ZIP
-        commit = ""
-    log.info("CourtClip %s, Python %s, %s, yt-dlp %s", commit or "?", platform.python_version(), platform.platform(), version("yt-dlp"))
+    log.info("CourtClip %s, Python %s, %s, yt-dlp %s", running(), platform.python_version(), platform.platform(), version("yt-dlp"))
     print(f"Log: {file}")
 
 
@@ -433,7 +439,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, PAGE, "text/html; charset=utf-8")
         if self.path == "/state":
             with lock:
-                return self.send(200, {k: v for k, v in job.items() if k != "file"})
+                return self.send(200, {k: v for k, v in job.items() if k != "file"} | {"version": running()})
         if re.fullmatch(r"/still(\?\d{0,15})?", self.path):  # a picture of the match on the page, to draw the ref's box on
             if self.headers.get("Sec-Fetch-Site") not in (None, "same-origin", "none"):  # another website's page: it would start ffmpeg
                 return self.send(403, {"error": "local only"})
@@ -602,7 +608,7 @@ def main():
     except OSError:
         return print(f"CourtClip is already open at http://127.0.0.1:{PORT}")
     move_old_work(HOME / "work", WORK)
-    print(f"CourtClip is open at http://127.0.0.1:{PORT}  (Ctrl+C here to stop)")
+    print(f"CourtClip {running()} is open at http://127.0.0.1:{PORT}  (Ctrl+C here to stop)")
     start_log()
     webbrowser.open(f"http://127.0.0.1:{PORT}")
     try:
