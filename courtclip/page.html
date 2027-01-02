@@ -14,7 +14,7 @@
   main { flex: 1; width: 100%; max-width: 1440px; margin: 0 auto; padding: 24px; }
   h1 { font-size: 18px; font-weight: 600; margin: 0 0 16px; }
   h2 { font-size: 28px; line-height: 32px; font-weight: 500; margin: 0 0 8px; overflow-wrap: anywhere; }
-  label, dt, .when, #how, #risk { font-size: 14px; line-height: 20px; color: var(--dim); }
+  label, dt, .when, #how, #risk, .small { font-size: 14px; line-height: 20px; color: var(--dim); }
   form { display: grid; grid-template-columns: 1fr 112px 112px 176px auto; gap: 16px; align-items: end; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
   #how, #risk, form > .tick { grid-column: 1 / -1; }
   #how { margin: 0; }
@@ -44,6 +44,11 @@
   #score div { display: flex; flex-direction: column-reverse; gap: 4px; align-items: center; }
   #score dt { white-space: nowrap; }
   #score .tile { margin: 0; min-width: 96px; padding: 0 12px; font-size: 48px; line-height: 64px; border-radius: 8px; }
+  #ref { margin: 0 0 16px; } #ref summary { cursor: pointer; }
+  /* shortcut: the box is drawn with a mouse or finger only, add number fields if someone needs the keyboard */
+  #still { position: relative; display: inline-block; max-width: 100%; margin-top: 8px; cursor: crosshair; touch-action: none; user-select: none; }
+  #shot { display: block; max-width: 100%; border-radius: 8px; -webkit-user-drag: none; }
+  #box { position: absolute; border: 2px solid var(--accent); background: rgb(255 255 255 / 0.12); pointer-events: none; }
   #sorting { margin: 0 0 16px; } #sorting label + select + label { margin-left: 16px; } #sort, #show { font: inherit; height: 44px; margin-left: 8px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--field); background: var(--raised); color: var(--text); }
   #list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
   /* One at a time: big enough to see the play without going full screen, small enough that its buttons stay on screen */
@@ -124,6 +129,12 @@
       <div id="played"><dt>Points played</dt><dd class="tile" id="total"></dd></div>
     </dl>
   </section>
+  <details id="ref" hidden>
+    <summary>Mark your ref</summary>
+    <p class="small">Drag a box around your ref, arms included. The next run then watches the match once more and measures how the ref moves at each whistle.</p>
+    <div id="still"><img id="shot" alt="A picture from the match"><div id="box" hidden></div></div>
+    <p><button id="saveref" type="button" class="quiet" disabled>Save the box</button> <span id="refnote" role="status" aria-live="polite"></span></p>
+  </details>
   <div id="sorting" hidden><label for="sort">Sort by</label> <select id="sort"><option value="rank">Longest first</option><option value="start">Match order</option></select>
     <label for="show">Show</label> <select id="show"><option value="one">One at a time</option><option value="all">All</option></select><span id="place" role="status" aria-live="polite"></span></div>
   <div id="stage"><button id="prev" type="button" class="quiet" aria-label="Previous clip" hidden>&lsaquo;</button><ul id="list"></ul><button id="next" type="button" class="quiet" aria-label="Next clip" hidden>&rsaquo;</button></div>
@@ -143,7 +154,7 @@ const post = (path, body) => fetch(path, { method: "POST", headers: { "Content-T
   .catch(() => ({ ok: false, error: "CourtClip isn't running. Start it again." }));
 const seconds = (text) => text.trim() ? text.trim().split(":").reduce((sum, part) => sum * 60 + Number(part), 0) : null;
 const clock = (s) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
-let shown = "", listed = "", exporting = false, current = 0;  // current: which clip is up, one at a time
+let shown = "", listed = "", exporting = false, current = 0, ref = null;  // current: which clip is up, one at a time
 const picks = () => [...document.querySelectorAll("#list .pick input:checked")].map((box) => box.value);
 function count() {
   const n = picks().length;
@@ -293,7 +304,12 @@ function draw(state) {
   });
   current = 0;
   sort();
-  $("bar").hidden = $("sorting").hidden = !state.rallies.length;
+  $("bar").hidden = $("sorting").hidden = $("ref").hidden = !state.rallies.length;
+  if (state.ref) { ref = state.ref; showBox(); $("refnote").textContent = "A box is saved for this match"; }
+  else { ref = null; showBox(); $("refnote").textContent = ""; }
+  $("saveref").disabled = true;
+  $("shot").removeAttribute("src");
+  if ($("ref").open && state.rallies.length) $("shot").src = "/still?" + Date.now();
   $("exported").textContent = "";
   count();
 }
@@ -339,6 +355,32 @@ $("center").addEventListener("input", frame);
 $("zoom").addEventListener("input", frame);
 $("sort").addEventListener("change", () => { current = 0; sort(); });
 $("show").addEventListener("change", () => turn());
+// The ref's box: left, top, width, height as shares of the picture
+function showBox() {
+  $("box").hidden = !ref;
+  if (ref) Object.assign($("box").style, { left: ref[0] * 100 + "%", top: ref[1] * 100 + "%", width: ref[2] * 100 + "%", height: ref[3] * 100 + "%" });
+}
+$("ref").addEventListener("toggle", () => { if ($("ref").open && !$("shot").getAttribute("src")) $("shot").src = "/still?" + Date.now(); });
+$("still").addEventListener("pointerdown", (event) => {
+  if (event.button || !$("shot").naturalWidth) return;  // no picture to draw on yet
+  const edge = $("shot").getBoundingClientRect(), share = (e) => [(e.clientX - edge.left) / edge.width, (e.clientY - edge.top) / edge.height].map((s) => Math.min(1, Math.max(0, s)));
+  const from = share(event);
+  $("still").setPointerCapture(event.pointerId);
+  const drag = (e) => {
+    const to = share(e);
+    ref = [Math.min(from[0], to[0]), Math.min(from[1], to[1]), Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1])];
+    showBox();
+    $("saveref").disabled = ref[2] < 0.01 || ref[3] < 0.01;
+    $("refnote").textContent = "";
+  };
+  $("still").addEventListener("pointermove", drag);
+  $("still").addEventListener("lostpointercapture", () => $("still").removeEventListener("pointermove", drag), { once: true });
+});
+$("saveref").addEventListener("click", async () => {
+  const saved = await post("/ref", { box: ref });
+  $("refnote").textContent = saved.ok ? "Saved. Press Find rallies again to watch the ref" : saved.error;
+  if (saved.ok) $("saveref").disabled = true;
+});
 for (const [button, step] of [["prev", -1], ["next", 1]]) $(button).addEventListener("click", () => { current += step; turn(true); });
 frame();
 poll();

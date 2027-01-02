@@ -108,7 +108,7 @@ def sound(file, seconds=60, sides=1, start=0, end=None):
         raise RuntimeError("Couldn't read the sound of that video")
 
 
-def movement(file, each=0.2, seen=lambda seconds: False, start=0, end=None, card=True, where=None):
+def movement(file, each=0.2, seen=lambda seconds: False, start=0, end=None, card=True, where=None, box=None, ref=None):
     """How much of the picture changes, five times a second: (times, share of the court's part of the picture that moved),
     or None for a file with no picture.
 
@@ -116,11 +116,19 @@ def movement(file, each=0.2, seen=lambda seconds: False, start=0, end=None, card
     `seen` is told how many seconds into the match it has got, and ends the watching there by saying True.
     Only from `start` to `end` seconds, if given; the times are still counted from the start of the match.
     A list given as `where` gets, for each time, which parts of the whole picture moved: 6 rows of 8 shares, each 0 to 255.
+    With a `box` around the ref (left, top, width, height, as shares of the picture), the list given as `ref` gets the same
+    for the inside of that box alone: the ref's arm is too small to show in the whole picture.
     Only for the numbers file, to find out whether a rally moves in other parts of the picture than a walk back to serve.
     """
     width, height = 160, 90
     times, moved, before, ended = [], [], None, False
     grey = f"fps={1 / each:g},scale={width}:{height},format=gray"
+    if box:  # the ref's box, stretched to the same size, under the whole picture: one pass reads both
+        left, top, wide, high = (f"{share:.4f}" for share in box)
+        small = f"scale={width}:{height}"
+        grey = f"fps={1 / each:g},split[a][b];[a]{small}[all];[b]crop=iw*{wide}:ih*{high}:iw*{left}:ih*{top},{small}[ref];[all][ref]vstack,format=gray"
+    parts = lambda changed: np.round(changed.reshape(6, height // 6, 8, width // 8).mean(axis=(1, 3)) * 255).astype(np.uint8)
+    size = width * height * (2 if box else 1)
     # The graphics card reads the video if it can: ffmpeg goes back to the processor by itself if the card can't start
     command = [FFMPEG, "-v", "info", "-nostats", *(["-hwaccel", "auto"] if card else []), *_stretch(start, end), "-i", str(file), "-an", "-vf", grey, "-f", "rawvideo", "-"]
     # What ffmpeg says tells who read the video. It goes to a file, not a pipe: nobody reads it until the end, and a full pipe
@@ -128,17 +136,20 @@ def movement(file, each=0.2, seen=lambda seconds: False, start=0, end=None, card
     with tempfile.TemporaryFile() as told, subprocess.Popen(command, stdout=subprocess.PIPE, stderr=told) as ffmpeg:
         try:
             while not ended:
-                raw = ffmpeg.stdout.read(width * height)
-                if len(raw) < width * height:
+                raw = ffmpeg.stdout.read(size)
+                if len(raw) < size:
                     break
-                frame = np.frombuffer(raw, dtype=np.uint8).reshape(height, width).astype(np.int16)
+                frame = np.frombuffer(raw, dtype=np.uint8).reshape(-1, width).astype(np.int16)
                 if before is not None:
                     changed = np.abs(frame - before) > 22
+                    if box and ref is not None:
+                        ref.append(parts(changed[height:]))
+                    changed = changed[:height]
                     times.append(start + len(times) * each + each)
                     # The middle and bottom of the picture: the court, not the wall or the next court's far end
                     moved.append(float(changed[28:86, 12:148].mean()))
                     if where is not None:
-                        where.append(np.round(changed.reshape(6, height // 6, 8, width // 8).mean(axis=(1, 3)) * 255).astype(np.uint8))
+                        where.append(parts(changed))
                     ended = seen(times[-1])
                 before = frame
         except BaseException:
@@ -154,14 +165,24 @@ def movement(file, each=0.2, seen=lambda seconds: False, start=0, end=None, card
     if ffmpeg.returncode and not ended:
         if card:  # the card gave up partway: watch it again the slow way
             log.info("Couldn't read the picture with the graphics card, trying the processor")
-            if where is not None:
-                where.clear()
-            return movement(file, each, seen, start, end, card=False, where=where)
+            for found in (where, ref):
+                if found is not None:
+                    found.clear()
+            return movement(file, each, seen, start, end, card=False, where=where, box=box, ref=ref)
         if times:
             raise RuntimeError("Couldn't read the picture of that video")
     if times:
         log.info("Picture read by the %s", f"graphics card ({using[1]})" if using and not gave_up else "processor")
     return (times, moved) if times else None  # no picture at all: whistles alone will have to do
+
+
+def still(file, at=0):
+    """One picture from the match, `at` seconds in, as a JPEG no wider than 960: for drawing the ref's box on."""
+    command = [FFMPEG, "-v", "error", "-ss", f"{max(0, at):.2f}", "-i", str(file), "-frames:v", "1", "-vf", "scale='min(960,iw)':-2", "-f", "mjpeg", "-"]
+    found = subprocess.run(command, capture_output=True, timeout=60)
+    if found.returncode or not found.stdout:
+        raise RuntimeError("Couldn't get a picture from that video")
+    return found.stdout
 
 
 def cut(file, start, end, out):

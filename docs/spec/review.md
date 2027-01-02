@@ -31,7 +31,7 @@ mode (this look: Mike, Jan 1).
   too long while rally finding is still being worked out). The page then says which stretch it covered instead of comparing with the
   points played. Clips keep their times in the whole video.
 - What was watched is kept beside the match in `.work`, so running the same stretch of the same file again, or a part of it,
-  doesn't watch it again (Mike, Jan 2: anything that makes it faster).
+  doesn't watch it again (Mike, Jan 2: anything that makes it faster), unless the ref's box has changed.
 - Each run also saves the numbers the rallies were worked out from, in `.work`, to send with the log: every whistle with its
   loudness, side and pitches, how much the picture moved and in which parts of it (6 rows of 8), and how loud the gym was,
   each 5 times a second. Numbers only: no sound and no picture (Mike, Jan 2).
@@ -49,6 +49,10 @@ mode (this look: Mike, Jan 1).
   about as big as the window allows with its buttons still on screen, and arrows for the previous and next clip at its
   sides (Mike, Jan 2: under it they were cut off). Start and End sit left under the clip, Also right. Previous and Next play
   the clip that comes up. **Show: All** brings back the grid. Picks and answers stay when the view changes.
+- **Mark your ref** (Mike, Jan 2: the camera doesn't move, so one box drawn on a still does for the whole match): once a
+  match's rallies are found, the page shows a picture from it to drag a box on, around the ref. The box is kept in `.work`
+  for that match. The next run watches the match again and saves, in the numbers file, which parts of the box's inside
+  moved, 5 times a second. Only collected so far: the rallies found don't use it yet.
 - One match at a time.
 - While a match is worked on, the page shows a progress bar for each step (Mike, Jan 1): downloading the video and the sound,
   listening for whistles, watching for the serves, and cutting the clips. A video file skips the downloads.

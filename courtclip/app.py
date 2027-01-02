@@ -46,7 +46,7 @@ KINDS = ("not_rally", "two_serves", "highlight", "blooper")  # ticked or not
 OLD_LABELS = {"good": {"starts": "good", "ends": "good"}, "late": {"starts": "late"}, "long": {"ends": "late"},
               "short": {"ends": "early"}, "not": {"not_rally": True}}
 
-job = {"steps": [], "status": "idle", "step": "", "share": None, "title": "", "rallies": [], "error": "", "points": None, "found": 0, "span": None}
+job = {"steps": [], "status": "idle", "step": "", "share": None, "title": "", "rallies": [], "error": "", "points": None, "found": 0, "span": None, "ref": None}
 lock = threading.Lock()
 log = logging.getLogger("courtclip")
 stop, enough = threading.Event(), threading.Event()  # the page's two buttons: give up, or go on with what this step has so far
@@ -108,22 +108,23 @@ def whistle_sides(file, whistles, going=lambda: True, start=0, end=None):
     return found
 
 
-def watch(file, start, end, seen, where=None):
+def watch(file, start, end, seen, where=None, box=None, ref=None):
     """`media.movement`, kept beside the match: the same stretch of the same file is only watched once."""
-    where = [] if where is None else where
+    where, ref, box = [] if where is None else where, [] if ref is None else ref, list(box or [])
     kept = WORK / f"{name(Path(file))}.watched.npz"
     try:
         stat = os.stat(file)
     except OSError:
-        return media.movement(file, seen=seen, start=start, end=end, where=where)
+        return media.movement(file, seen=seen, start=start, end=end, where=where, box=box, ref=ref)
     mark = [stat.st_size, stat.st_mtime_ns, 2]  # the last number: raise it when movement is measured another way
     try:
         with np.load(kept) as old:
             times = old["times"]
-            if old["mark"].tolist() == mark and old["span"][0] <= start and (end or math.inf) <= old["span"][1]:
+            if old["mark"].tolist() == mark and (old["box"].tolist() if "box" in old else []) == box and old["span"][0] <= start and (end or math.inf) <= old["span"][1]:
                 inside = (times >= start) & (times <= (end or math.inf))
-                moved, parts = old["moved"][inside].tolist(), old["where"][inside]  # both read before `where` is touched
+                moved, parts, boxed = old["moved"][inside].tolist(), old["where"][inside], old["ref"][inside] if box else []  # all read before a list is touched
                 where.extend(parts)
+                ref.extend(boxed)
                 log.info("Picture: kept from an earlier run")
                 return (times[inside].tolist(), moved) if inside.any() else None
     except (OSError, ValueError, KeyError, EOFError, zipfile.BadZipFile, zlib.error):
@@ -135,20 +136,20 @@ def watch(file, start, end, seen, where=None):
         ended = seen(seconds)
         return ended
 
-    moved = media.movement(file, seen=seeing, start=start, end=end, where=where)
+    moved = media.movement(file, seen=seeing, start=start, end=end, where=where, box=box, ref=ref)
     if moved:
         # shortcut: one stretch kept for each match, the latest; keep several if ranges get swapped back and forth
         upto = moved[0][-1] if ended else end or math.inf
         try:
             WORK.mkdir(parents=True, exist_ok=True)
-            parts = np.array(where, dtype=np.uint8).reshape(-1, 6, 8)
-            np.savez_compressed(kept, mark=mark, span=[start, upto], times=moved[0], moved=moved[1], where=parts)
+            parts, boxed = (np.array(found, dtype=np.uint8).reshape(-1, 6, 8) for found in (where, ref))
+            np.savez_compressed(kept, mark=mark, box=box, span=[start, upto], times=moved[0], moved=moved[1], where=parts, ref=boxed)
         except OSError as error:
             log.info("Couldn't keep what was watched: %s", error)
     return moved
 
 
-def keep_numbers(file, whistles, sides, moved, loud=(), start=0, where=()):
+def keep_numbers(file, whistles, sides, moved, loud=(), start=0, where=(), ref=(), box=()):
     """Everything the rallies were worked out from, in one file to send with the log. Numbers only: no sound, no picture."""
     if not Path(file).is_file():
         return
@@ -167,6 +168,9 @@ def keep_numbers(file, whistles, sides, moved, loud=(), start=0, where=()):
             loud_from=start,
             # Which parts of the picture moved at each of `times`: 6 rows of 8, each 0 to 255
             where=np.array(where, dtype=np.uint8).reshape(-1, 6, 8),
+            # The same for the inside of the ref's box, `ref_box`: left, top, width, height as shares of the picture
+            ref=np.array(ref, dtype=np.uint8).reshape(-1, 6, 8),
+            ref_box=np.array(box or [], dtype=float),
         )
         log.info("Numbers to send with this log: %s, in the .work folder", out.name)
     except OSError as error:
@@ -229,12 +233,14 @@ def analyse(file, say=lambda step, share=None: None, start=0, end=None):
             until = seconds
             return True
 
-    where = []
-    moved = watch(file, start, until or end, seen, where)
+    where, ref, box = [], [], read_box(file)
+    if box:
+        log.info("Watching the ref's box: %s", " ".join(f"{share:.3f}" for share in box))
+    moved = watch(file, start, until or end, seen, where, box, ref)
     if until is not None:
         log.info("Ended early, at %s", clock(until))
         whistles = [whistle for whistle in whistles if whistle.end <= until]
-    keep_numbers(file, whistles, sides, moved, sound.level, start, where)
+    keep_numbers(file, whistles, sides, moved, sound.level, start, where, ref, box)
     rallies = find_rallies(whistles, moved)
     log_match(whistles, moved, rallies)
     return rallies, None if (start, end, until) == (0, None, None) else (start, until or end or length)
@@ -288,6 +294,27 @@ def read_labels(file):
     return found
 
 
+def box_file(file):
+    return WORK / f"{name(Path(file))}.ref.json"
+
+
+def right_box(box):
+    """Whether `box` is a left, top, width and height that fit inside the picture, as shares of it."""
+    if not (isinstance(box, list) and len(box) == 4 and all(isinstance(share, (int, float)) and not isinstance(share, bool) for share in box)):
+        return False
+    left, top, wide, high = box
+    return all(0 <= share <= 1 for share in box) and wide >= 0.01 and high >= 0.01 and left + wide <= 1 and top + high <= 1
+
+
+def read_box(file):
+    """The box drawn around this match's ref, or None."""
+    try:
+        box = json.loads(box_file(file).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return box if right_box(box) else None
+
+
 def stretch_key(start, end):
     return f"{start:.1f}-{end:.1f}"
 
@@ -338,7 +365,7 @@ def run(link, points, signed_in=False, start=0, end=None):
         with lock:
             if stop.is_set():  # pressed during the last clip
                 raise Stopped
-            job.update(status="done", step="", title=title, rallies=shown, found=len(rallies), points=points, span=span, file=str(file))
+            job.update(status="done", step="", title=title, rallies=shown, found=len(rallies), points=points, span=span, file=str(file), ref=read_box(file))
         log.info("Done")
     except Stopped:
         log.info("Stopped")
@@ -378,6 +405,15 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/state":
             with lock:
                 return self.send(200, {k: v for k, v in job.items() if k != "file"})
+        if self.path.split("?")[0] == "/still":  # a picture of the match on the page, to draw the ref's box on
+            if self.headers.get("Sec-Fetch-Site") not in (None, "same-origin", "none"):  # another website's page: it would start ffmpeg
+                return self.send(403, {"error": "local only"})
+            with lock:
+                file, rallies = job.get("file"), job["rallies"]
+            try:
+                return self.send(200, media.still(file, rallies[0]["start"] if rallies else 0), "image/jpeg") if file else self.send(404, {"error": "not found"})
+            except (RuntimeError, OSError, subprocess.TimeoutExpired):
+                return self.send(404, {"error": "not found"})
         clip = re.fullmatch(r"/clip/([\w-]{1,80})/(\d{5}\.mp4)", self.path)
         if clip and (WORK / clip[1] / clip[2]).is_file():
             whole = (WORK / clip[1] / clip[2]).read_bytes()
@@ -409,7 +445,7 @@ class Handler(BaseHTTPRequestHandler):
             with lock:
                 if job["status"] == "working":
                     return self.send(409, {"error": "Already working on a match"})
-                job.update(status="working", step="Starting", steps=STEPS if media.LINK.fullmatch(link) else STEPS[2:], share=None, rallies=[], error="", title="", points=None, found=0, span=None)
+                job.update(status="working", step="Starting", steps=STEPS if media.LINK.fullmatch(link) else STEPS[2:], share=None, rallies=[], error="", title="", points=None, found=0, span=None, ref=None, file=None)
                 stop.clear()
                 enough.clear()
             points = points if isinstance(points, int) and 0 < points < 1000 else None
@@ -432,6 +468,21 @@ class Handler(BaseHTTPRequestHandler):
             except (RuntimeError, OSError) as error:
                 log.exception("Sign-in window failed")
                 return self.send(500, {"error": str(error)[:300]})
+            return self.send(200, {})
+        if self.path == "/ref":
+            with lock:
+                file, box = job.get("file"), body.get("box")
+                if not right_box(box):
+                    return self.send(400, {"error": "That isn't a box inside the picture"})
+                if not file:
+                    return self.send(400, {"error": "Find a match's rallies first"})
+                try:
+                    WORK.mkdir(parents=True, exist_ok=True)
+                    box_file(file).write_text(json.dumps(box), encoding="utf-8")
+                except OSError as error:
+                    return self.send(500, {"error": f"Couldn't save the box: {error}"[:300]})
+                job["ref"] = box
+            log.info("Ref's box drawn: %s", " ".join(f"{share:.3f}" for share in box))
             return self.send(200, {})
         if self.path == "/label":
             with lock:

@@ -70,11 +70,13 @@ class Analyse(unittest.TestCase):
     def test_watching_is_kept_for_next_time(self):
         calls = []
 
-        def movement(file, seen, start, end, where):
+        def movement(file, seen, start, end, where, box, ref):
             calls.append((start, end))
             times = np.arange(start + 0.2, (end or 100) + 0.01, 0.2).tolist()
             times = times[: next((i for i, at in enumerate(times) if seen(at)), len(times)) + 1]
             where.extend(np.full((len(times), 6, 8), 7, dtype=np.uint8))
+            if box:
+                ref.extend(np.full((len(times), 6, 8), 9, dtype=np.uint8))
             return times, [0.5] * len(times)
 
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(app, "WORK", Path(folder)), mock.patch.object(media, "movement", movement):
@@ -93,7 +95,12 @@ class Analyse(unittest.TestCase):
             app.watch(match, 0, 50, lambda s: False)
             (Path(folder) / "match.watched.npz").write_bytes(b"")  # CourtClip was closed while saving
             app.watch(match, 0, 50, lambda s: False)
-        self.assertEqual(calls, [(0, None), (0, 50), (40, None), (0, 80), (0, 50), (0, 50)])
+            ref = []
+            app.watch(match, 0, 50, lambda s: False, box=[0.8, 0.2, 0.1, 0.3], ref=ref)  # a box drawn since: watched again, for the box
+            again = []
+            app.watch(match, 0, 50, lambda s: False, box=[0.8, 0.2, 0.1, 0.3], ref=again)
+            self.assertEqual((len(ref), np.unique(again).tolist(), np.array(again).shape[1:]), (250, [9], (6, 8)))  # kept, not watched a third time
+        self.assertEqual(calls, [(0, None), (0, 50), (40, None), (0, 80), (0, 50), (0, 50), (0, 50)])
 
     def test_numbers_are_kept_to_send(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(app, "WORK", Path(folder) / ".work"):
@@ -105,7 +112,7 @@ class Analyse(unittest.TestCase):
             (kept,) = (Path(folder) / ".work").iterdir()
             with np.load(kept) as numbers:
                 shapes = {key: numbers[key].shape for key in numbers}
-        self.assertEqual(shapes, {"whistles": (2, 4), "sides": (1, 2), "spectra": (1, 2, 256), "times": (2,), "moved": (2,), "loud": (2,), "loud_from": (), "where": (2, 6, 8)})
+        self.assertEqual(shapes, {"whistles": (2, 4), "sides": (1, 2), "spectra": (1, 2, 256), "times": (2,), "moved": (2,), "loud": (2,), "loud_from": (), "where": (2, 6, 8), "ref": (0, 6, 8), "ref_box": (0,)})
 
     def test_no_sound(self):
         with mock.patch.object(media, "sound", playing([])):
@@ -158,6 +165,15 @@ class Watching(unittest.TestCase):
         self.assertEqual([line.split(":", 2)[2] for line in logged.output],
                          ["Couldn't read the picture with the graphics card, trying the processor", "Picture read by the processor"])
         self.assertEqual(len(asked), 2)
+        # With a box around the ref, its inside comes under the whole picture: here only the box's top right moved
+        both = [bytes(160 * 90 * 2), bytes(160 * 90) + corner.tobytes()]
+        ffmpeg = mock.MagicMock(returncode=0, stdout=mock.Mock(read=mock.Mock(side_effect=both + [b""])))
+        ffmpeg.__enter__.return_value = ffmpeg
+        with mock.patch("subprocess.Popen", return_value=ffmpeg) as started, self.assertLogs("courtclip"):
+            boxed = []
+            self.assertEqual(media.movement("match.mp4", box=[0.8, 0.2, 0.1, 0.3], ref=boxed), ([0.2], [0.0]))
+        self.assertEqual(np.array(boxed).tolist(), [last.tolist()])
+        self.assertIn("crop=iw*0.1000:ih*0.3000:iw*0.8000:ih*0.2000", started.call_args.args[0][started.call_args.args[0].index("-vf") + 1])
         for says, who in ((b"[dec:h264] Using auto hwaccel type d3d11va with new default device.", "graphics card (d3d11va)"),
                           (b"Using auto hwaccel type d3d11va with new default device.\nFailed setup for format d3d11: hwaccel", "processor")):
             with mock.patch("subprocess.Popen", Ffmpeg), self.assertLogs("courtclip") as logged:
@@ -212,7 +228,7 @@ class Stop(unittest.TestCase):
             elif step != at[0]:
                 app.enough.clear()
 
-        def movement(file, seen, start, end, where):
+        def movement(file, seen, start, end, where, box, ref):
             watched = next((s for s in range(1, 151) if seen(s)), end or 150)
             self.assertEqual(watched, at[1])
 
@@ -337,6 +353,21 @@ class Page(unittest.TestCase):
                     time.sleep(0.01)
                 self.assertEqual(app.job["status"], "done", app.job["error"])
                 self.assertEqual(self.ask("GET", app.job["rallies"][0]["clip"]), 200)
+
+    def test_the_refs_box_is_kept_for_the_match(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(app, "WORK", Path(folder)), mock.patch.dict(app.job, file=f"{folder}/match.mp4", rallies=[]):
+            for box, status in (([0.8, 0.2, 0.1, 0.3], 200), ([0.95, 0.2, 0.1, 0.3], 400), ([0.1, 0.2, 0, 0.3], 400), ([-0.1, 0.2, 0.1, 0.3], 400),
+                                ([0.1, 0.2, 0.1], 400), ([0.1, 0.2, True, 0.3], 400), ("0.1 0.2 0.1 0.3", 400), (None, 400), ([10**400, 0, 0.5, 0.5], 400), ([0.1, 0.2, float("nan"), 0.3], 400)):
+                self.assertEqual(self.ask("POST", "/ref", {"box": box}), status, box)
+            self.assertEqual((app.read_box(f"{folder}/match.mp4"), app.job["ref"]), ([0.8, 0.2, 0.1, 0.3],) * 2)
+            app.box_file(f"{folder}/match.mp4").write_text("{")  # damaged: as if none was drawn
+            self.assertIsNone(app.read_box(f"{folder}/match.mp4"))
+            with mock.patch.object(media, "still", return_value=b"jpeg") as still:
+                self.assertEqual((self.ask("GET", "/still?1"), self.answer.read()), (200, b"jpeg"))
+                self.assertEqual(self.ask("GET", "/still", **{"Sec-Fetch-Site": "cross-site"}), 403)  # another website's page
+            self.assertEqual((still.call_count, still.call_args.args), (1, (f"{folder}/match.mp4", 0)))
+        with mock.patch.dict(app.job, file=None):
+            self.assertEqual((self.ask("GET", "/still"), self.ask("POST", "/ref", {"box": [0.8, 0.2, 0.1, 0.3]})), (404, 400))
 
     def test_what_is_said_about_a_clip_is_kept(self):
         rallies = [{"id": "00010.mp4", "start": 10.04, "end": 20.0}, {"id": "00030.mp4", "start": 30.0, "end": 41.26}]
