@@ -39,6 +39,23 @@ class FindRallies(unittest.TestCase):
         self.assertEqual(len(signals(whistles)), 2 * len(LENGTHS))
         self.assertEqual(len(find_rallies(whistles)), len(LENGTHS))
 
+    def test_the_next_courts_short_whistles_in_a_rally_are_left_out(self):
+        whistles, t = [], 10.0  # this court's referee blows a full second
+        for length in LENGTHS:
+            whistles += [Whistle(t, t + 1, 3700, 40), Whistle(t + 1 + length, t + 2 + length, 3700, 40)]
+            if length >= 9:  # and the next court's is heard, short, a third of the way through each long rally
+                whistles.append(Whistle(t + 1 + length * 0.3, t + 1.3 + length * 0.3, 3700, 40))
+            t += 2 + length + 9
+        self.assertEqual([round(r.end - r.start) for r in find_rallies(whistles)], LENGTHS)
+
+    def test_a_referee_who_blows_short_for_a_while_loses_no_rallies(self):
+        whistles, t = [], 10.0
+        for point, length in enumerate(LENGTHS * 2):
+            blow = 0.5 if 12 <= point < 22 else 1.1
+            whistles += [Whistle(t, t + blow, 3700, 40), Whistle(t + blow + length, t + 2 * blow + length, 3700, 40)]
+            t += 2 * blow + length + 9
+        self.assertEqual([round(r.end - r.start) for r in find_rallies(whistles)], LENGTHS * 2)
+
     def test_a_missed_end_whistle_costs_the_rallies_beside_it_not_the_rest(self):
         whistles = match(LENGTHS)
         del whistles[9]  # the end of the fifth point wasn't heard

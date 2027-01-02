@@ -85,8 +85,8 @@ def start_log():
 def log_match(whistles, movement, rallies):
     """What a wrong clip is worked out from: every whistle, what it was taken for and how still the players were, then the top clips."""
     found = signals(whistles, movement)
-    lines = [f"{clock(start)} {name}" + ("" if still is None else f" {still:.2f}") for (start, _, still), name in zip(found, label(found))]
-    log.info("%d whistles, %d signals, picture %s. Time, name, stillness (low is still):\n%s",
+    lines = [f"{clock(start)} {name} {longest:.1f}s" + ("" if still is None else f" {still:.2f}") for (start, _, still, longest), name in zip(found, label(found))]
+    log.info("%d whistles, %d signals, picture %s. Time, name, longest toot, stillness (low is still):\n%s",
              len(whistles), len(found), "read" if movement else "not read", "\n".join(lines))
     top = [f"#{place} {clock(r.start)} to {clock(r.end)}, {r.why}" for place, r in enumerate(rank(rallies)[:SHOWN], 1)]
     log.info("%d rallies found. The top %d:\n%s", len(rallies), len(top), "\n".join(top))

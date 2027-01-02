@@ -75,6 +75,18 @@ Two real matches from the same gym, one on each court, with the numbers taken fr
   "real end" gets 23. Only about 3% of the picture moves at any time, nearly all of it in one band across the middle:
   from the camera's distance, 6 rows of 8 is too coarse to see a rally. The graphics card read that match's picture
   (dxva2) in 7 min 43 s.
+- **The ref's box didn't help** (Jan 2, Mike's box on that match): how much moves inside it around a whistle is the same
+  for this court's whistles as for the next court's (45 against 19 known ones). Players pass through the box in a rally,
+  and that drowns the ref's arm. Reading the ref needs the shape of the movement, not the amount.
+- **The next court's whistles are heard shorter, and that is now used** (Jan 2). On that match the longest toot of a
+  signal is 1.14 s for a real end and 0.75 s for a whistle that isn't this court's. A whistle shorter than the match's
+  usual one now costs less to leave out, and a longer one more (`LONG` in `courtclip/rallies.py`), within a limit
+  (`CHEAPEST`). On that match: of the 17 rated clips that were wrong, 5 change the right way; of the 13 that were
+  right, 2 change; the count stays where it was, 279 for 278 (226 to 249 would be normal). Without the limit it was 8
+  and 3, and 260 rallies, but a made-up match whose referee blows short for a while then lost a third of its rallies,
+  so the limit stays until more gyms are rated. One match, one gym: a second gym has to confirm it (Mike, Jan 2: one model for
+  every gym). Also seen, not used: the gym gets quieter after a real end and louder after a whistle in a rally, which
+  told 33 of 42 apart alone but made the whole match's reading worse when added.
 - **Sorting that match's whistles by their sound gave no two clear groups** (Jan 2): not by the mix of pitches, nor by the
   whistle's own loudness, which sits at 35 to 41 dB for nearly all of them. The 6 whistles known to be the other court's were a
   little shorter and quieter, but 6 is too few to trust.

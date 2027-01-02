@@ -298,7 +298,7 @@ class Log(unittest.TestCase):
         with self.assertLogs("courtclip", "INFO") as logged:
             app.log_match(whistles, None, app.find_rallies(whistles))
         text = "\n".join(logged.output)
-        self.assertIn("0:05.0 serve\n0:12.0 end\n0:21.4 serve\n0:25.4 end", text)
+        self.assertIn("0:05.0 serve 0.5s\n0:12.0 end 0.5s\n0:21.4 serve 0.5s\n0:25.4 end 0.5s", text)
         self.assertIn("#1 0:05.5 to 0:12.0, 6 second rally", text)
 
     def test_opens_without_a_log_when_it_cant_be_written(self):
