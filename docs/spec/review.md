@@ -99,6 +99,8 @@ Decided (Mike, Jan 2):
 - Only people Mike invites get in, all adults. They sign in.
 - It has the same viewer and buttons as the app's page, one clip at a time, and works on a phone: the clip on top, every
   button under it, nothing to scroll. It has no box for a link and no ref's box: matches are set up in the app.
+- It is only for reviewing (Mike, Jan 2): no Pick box, no crop, zoom or export. Picking clips and cutting them for
+  Instagram stay in the app.
 - It lives in this repository, which Mike will make private, as a part of its own beside the app: `courtclip/` stays the
   app on Mike's computer, the website gets its own folder.
 - Each person's answers are kept apart, so a clip three people rated the same way counts for more than one rating.
