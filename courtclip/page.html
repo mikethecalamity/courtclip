@@ -139,7 +139,7 @@
     <div id="still"><img id="shot" alt="A picture from the match"><div id="box" hidden></div></div>
     <p><button id="saveref" type="button" class="quiet" disabled>Save the box</button> <button id="other" type="button" class="quiet">Another picture</button> <button id="noref" type="button" class="quiet">No ref in the picture</button> <span id="refnote" role="status" aria-live="polite"></span></p>
   </details>
-  <div id="sorting" hidden><label for="sort">Sort by</label> <select id="sort"><option value="rank">Longest first</option><option value="start">Match order</option></select>
+  <div id="sorting" hidden><label for="sort">Sort by</label> <select id="sort"><option value="rank">Longest first</option><option value="start">Match order</option><option value="todo">Not rated first</option></select>
     <label for="show">Show</label> <select id="show"><option value="one">One at a time</option><option value="all">All</option></select><span id="place" role="status" aria-live="polite"></span></div>
   <div id="stage"><button id="prev" type="button" class="quiet" aria-label="Previous clip" hidden>&lsaquo;</button><ul id="list"></ul><button id="next" type="button" class="quiet" aria-label="Next clip" hidden>&rsaquo;</button></div>
 </main>
@@ -160,6 +160,9 @@ const seconds = (text) => text.trim() ? text.trim().split(":").reduce((sum, part
 const clock = (s) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
 let shown = "", listed = "", exporting = false, current = 0, ref = null, asking = false;
 let picture = 0;  // which of ten moments of the match the ref's box is drawn on  // current: which clip is up, one at a time
+// A clip nobody has said anything about: new, or its start or end moved since it was rated
+const unrated = (rally) => !rally.starts && !rally.ends && !rally.not_rally;
+let clips = [];
 const picks = () => [...document.querySelectorAll("#list .pick input:checked")].map((box) => box.value);
 function count() {
   const n = picks().length;
@@ -176,7 +179,9 @@ function frame() {
 }
 function sort() {
   const by = $("sort").value;
-  $("list").append(...[...$("list").children].sort((a, b) => a[by] - b[by]));  // moved, not remade: picks stay
+  // Not rated first is worked out now, not when the cards were made: answers have come in since
+  const place = by === "todo" ? (card) => (unrated(card.rally) ? 0 : 1000) + card.rank : (card) => card[by];
+  $("list").append(...[...$("list").children].sort((a, b) => place(a) - place(b)));  // moved, not remade: picks stay
   turn();
 }
 // One clip at a time, or all of them. `play` starts the clip that comes up: a click on Next or Previous is what lets a browser play sound
@@ -189,7 +194,8 @@ function turn(play = false) {
     card.classList.toggle("current", i === current);
     if (one && i !== current) card.querySelector("video").pause();
   });
-  $("place").textContent = one && cards.length ? `Clip ${current + 1} of ${cards.length}` : "";
+  const left = clips.filter(unrated).length;
+  $("place").textContent = (one && cards.length ? `Clip ${current + 1} of ${cards.length}` : "") + (cards.length ? `${one ? ", " : ""}${left} not rated` : "");
   // Dimmed at the ends, not switched off: a button that switches off under the keyboard loses the person's place
   $("prev").ariaDisabled = current === 0;
   $("next").ariaDisabled = current >= cards.length - 1;
@@ -257,10 +263,11 @@ function draw(state) {
   const key = JSON.stringify(state.rallies.map((r) => [r.clip, r.start, r.end]));
   if (key === listed) return;
   listed = key;
+  clips = [];
   const list = $("list");
   list.textContent = "";
   state.rallies.forEach((rally, i) => {
-    const item = Object.assign(make("li", "card"), { rank: i, start: rally.start }), view = make("div", "view"), meta = make("div", "meta");
+    const item = Object.assign(make("li", "card"), { rank: i, start: rally.start, rally }), view = make("div", "view"), meta = make("div", "meta");
     const video = Object.assign(make("video", ""), { src: rally.clip, controls: true, preload: "metadata" });
     video.addEventListener("loadedmetadata", () => { if (video.videoWidth && video.videoHeight) list.style.setProperty("--shape", video.videoWidth / video.videoHeight); });
     view.append(video, make("div", "keep"));
@@ -316,6 +323,7 @@ function draw(state) {
     }
     item.append(view, meta, ...said, kind);
     list.append(item);
+    clips.push(rally);
   });
   current = 0;
   sort();

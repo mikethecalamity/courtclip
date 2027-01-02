@@ -62,6 +62,8 @@ mode (this look: Mike, Jan 1).
   commit and when that was made (Mike, Jan 2: to know the right one is running after a pull).
 - Once clips are showing, the box the match was asked for in folds away to a line, **Match**, that opens it again. An
   answer about a clip's end pauses the clip (Mike, Jan 2: more room, and nothing to watch past the end).
+- **Sort by: Not rated first**, and a count of clips not rated yet beside it (Mike, Jan 2: after a change to the rules, to
+  see which clips are new). Answers are kept by a clip's start and end, so a clip that moved comes back without any.
 - One match at a time.
 - While a match is worked on, the page shows a progress bar for each step (Mike, Jan 1): downloading the video and the sound,
   listening for whistles, watching for the serves, and cutting the clips. A video file skips the downloads.
