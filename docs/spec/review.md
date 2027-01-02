@@ -38,7 +38,7 @@ mode (this look: Mike, Jan 1).
 - The graphics card reads the video for the watching, when it can (Mike, Jan 2). If it gives up partway, the processor does it. The log
   says which of the two read it.
 - Under each clip a person can say how it **starts** and how it **ends**: Good, Early or Late for each. The buttons
-  say it plainly: a start is Good, Too early or Mid-rally, an end is Good, Cut off or Runs on (Mike, Jan 2: most clips
+  say it plainly: a start is Good, Too early or Mid-rally, an end is Good, Cut off or Runs long (Mike, Jan 2: most clips
   start fine and end wrong, a few start mid-rally or seconds before the serve). A start is Early when the clip begins well before the serve and Late when it
   begins mid-rally; an end is Early when the clip stops before the point is over and Late when it runs on. A second click, or Delete, takes an answer
   back. They can also tick **Not a rally**, **Highlight** or **Blooper**. It's to teach a model. What was said is kept beside
