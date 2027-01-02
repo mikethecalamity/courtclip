@@ -104,6 +104,8 @@ Decided (Mike, Jan 2):
 - It is called CourtClip Review, at `courtclip-review.vercel.app`, on a Vercel project named `courtclip` (Mike, Jan 2).
   `courtclip.vercel.app` was taken.
   Supabase was dropped: its free plan allows two projects and Mike's two are in use.
+- When a clip ends, the player shows a play button that runs the clip again, not YouTube's own replay, which would start
+  the whole match from the top (Mike, Jan 2).
 - It is only for reviewing (Mike, Jan 2): no Pick box, no crop, zoom or export. Picking clips and cutting them for
   Instagram stay in the app.
 - It lives in this repository, which Mike will make private, as a part of its own beside the app: `courtclip/` stays the

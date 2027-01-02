@@ -73,10 +73,11 @@ async function ask(body) {
   } catch { return { error: "Can't reach the site. Check your connection and try again." }; }
 }
 
-function play() {
-  const clip = { videoId: rally.youtube, startSeconds: Math.max(0, rally.start - LEAD), endSeconds: rally.end + TAIL };
-  if (loaded) player.loadVideoById(clip);
-}
+const clip = () => ({ videoId: rally.youtube, startSeconds: Math.max(0, rally.start - LEAD), endSeconds: rally.end + TAIL });
+function play() { if (loaded) player.loadVideoById(clip()); }
+// At the clip's end YouTube offers its own replay, which starts the whole match from the top. Putting the clip back,
+// ready and not playing, swaps that for a play button that runs the clip again
+function ended(event) { if (event.data === YT.PlayerState.ENDED && rally) player.cueVideoById(clip()); }
 
 function show() {
   for (const button of $("judges").querySelectorAll("button")) button.setAttribute("aria-pressed", said[button.dataset.key] === (button.dataset.value || true));
@@ -135,7 +136,7 @@ async function broken() {
 }
 function onYouTubeIframeAPIReady() {
   player = new YT.Player("player", { playerVars: { playsinline: 1, rel: 0 },
-    events: { onReady() { loaded = true; if (rally) play(); }, onError: broken } });
+    events: { onReady() { loaded = true; if (rally) play(); }, onError: broken, onStateChange: ended } });
 }
 
 if (localStorage.getItem("key")) next(); else say("Open this page from the link you were sent.", true);
