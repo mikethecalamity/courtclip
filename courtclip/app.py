@@ -390,7 +390,7 @@ def ask_for_box(file):
 
 
 def send_matches(links, signed_in=False):
-    """Several matches for the review site. Three things go on at once: a few videos download; each one that has
+    """Several matches for the review site. Three things go on at once: the videos download, one after another; each one that has
     arrived asks for its ref's box; and each one with a box has its rallies found and sent, one at a time, since
     watching takes the whole graphics card. No clips are cut. One match failing doesn't stop the others."""
     say = teller()
@@ -452,7 +452,7 @@ def send_matches(links, signed_in=False):
         finder = threading.Thread(target=find, daemon=True)
         finder.start()
         try:
-            with ThreadPoolExecutor(3) as getting:  # shortcut: three at once, YouTube may slow or refuse more
+            with ThreadPoolExecutor(1) as getting:  # one at a time (Mike, Jan 2): YouTube may slow or refuse more
                 for at, link in enumerate(links):
                     getting.submit(get, at, link)
                 for _ in links:

@@ -69,7 +69,7 @@ mode (this look: Mike, Jan 1).
 - One match at a time, except for the review site. With **Send to the review site** ticked, the box takes several YouTube
   links, one on each line (Mike, Jan 2: eight matches to start with, from two courts in two gyms). Three things then go
   on at once (Mike, Jan 2: keep downloading while a box is waited for, and start on a match as soon as its box is
-  drawn). Three videos download at a time, after a check that YouTube allows each on other sites. Each video that has
+  drawn). The videos download one after another (Mike, Jan 2), after a check that YouTube allows each on other sites. Each video that has
   arrived asks for its ref's box, one after another. Each match with a box has its rallies found and every rally's
   start and end sent to the site, one match at a time: watching takes the whole graphics card, and listening is a few
   seconds. The list shows where each match stands. No clips are cut. A match that fails is marked in the list and the
