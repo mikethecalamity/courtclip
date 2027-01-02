@@ -48,13 +48,17 @@ const does = {
     const { rows } = await pool.query(`
       with c as (${COUNTS}),
       differ as (select coalesce(avg(split::int), 0) share from c where said >= ${ENOUGH}),
+      per as (select r.match, sum(c.said) said from rally r join c on c.rally = r.id group by r.match),  -- answers a match has
+      last as (select r.match from answer a join rally r on r.id = a.rally where a.rater = $1 order by a.at desc limit 1),
       pick as (
         select r.id, m.youtube, r.t0 as start, r.t1 as "end"
         from rally r join match m on m.id = r.match
-        left join c on c.rally = r.id
+        left join c on c.rally = r.id left join per on per.match = r.match
         where not m.gone and (coalesce(c.said, 0) < $2 or c.split and c.said < ${MOST}) and coalesce(c.seen, 0) < $3
           and not exists (select 1 from answer a where a.rally = r.id and a.rater = $1)
-        order by ($4 < ${AGAIN} and coalesce(c.said, 0) = 0), coalesce(c.split, false) desc, coalesce(c.said, 0), random() limit 1),  -- a check goes first to a rally people split on
+        order by ($4 < ${AGAIN} and coalesce(c.said, 0) = 0), coalesce(c.split, false) desc, coalesce(c.said, 0),  -- a check goes first to a rally people split on
+          r.match = (select match from last), coalesce(per.said, 0),  -- then another match than this person's last, and the one with the fewest answers
+          random() limit 1),
       had as (insert into answer (rally, rater) select id, $1 from pick on conflict do nothing)
       select * from pick`, [who, ENOUGH, SEEN, Math.random()]);
     const rated = await pool.query(`select count(*)::int n from answer where rater = $1 and ${SAID}`, [who]);

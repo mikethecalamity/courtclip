@@ -157,6 +157,9 @@ Decided (Mike, Jan 2):
   somebody else has already answered comes first instead, to see whether people agree. That rises with disagreement,
   to one in 4 once the two answers differ (on start, end, not a rally or two serves) for half the rallies answered
   twice (Mike, Jan 2).
+- Matches are kept level (Mike, Jan 2: the first match sent had the most answers and the last the fewest). Among rallies
+  with equally few answers, the next one comes from another match than the person's last, and from the match with the
+  fewest answers so far.
 - The site opens with an explanation of what each button is for, with a **Don't show this again** tick; **How it works**
   at the top brings it back (Mike, Jan 2). It starts with what this is: "You are helping train a private machine learning
   model that finds the rallies in our volleyball matches. No video is ever put through an agentic AI model" (Mike,
