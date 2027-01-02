@@ -136,7 +136,9 @@ Decided (Mike, Jan 2):
   button under it, nothing to scroll. It has no box for a link and no ref's box: matches are set up in the app.
 - It is called CourtClips Review, at `courtclips.vercel.app`, on a Vercel project named `courtclips` (Mike, Jan 2). The
   app was CourtClip until then: `courtclip.vercel.app` and `courtclip.app` were taken, so Mike added an s to everything.
-  The first address, `courtclip-review.vercel.app`, still works: it was already sent to people. The hidden settings
+  The first address, `courtclip-review.vercel.app`, still works: it was already sent to people. It sends them on to the
+  new one with their key and who they were, since a browser remembers that for one address only: their count carries
+  over and they aren't handed a rally twice (Mike, Jan 2: his counter was gone at the new address). The hidden settings
   folder in the user's home folder is still `.courtclip`, so the sign-in and the site's key carry over.
   Supabase was dropped: its free plan allows two projects and Mike's two are in use.
 - When a clip ends, the player shows a play button that runs the clip again, not YouTube's own replay, which would start

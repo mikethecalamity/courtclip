@@ -99,6 +99,17 @@ const LEAD = 2.0, TAIL = 2.5;  // seconds shown before the serve and after the p
 // The link carries the key. It stays in the address, so a bookmark or "open in browser" still works, and is kept here too
 const arrived = new URLSearchParams(location.search).get("k");
 if (arrived) localStorage.setItem("key", arrived);
+// The site moved to courtclips.vercel.app. A browser remembers who it is for one address only, so the old address sends
+// people on with their key and who they were: their count carries over and they aren't handed rallies they already did
+if (location.hostname.startsWith("courtclip-")) {
+  const was = localStorage.getItem("rater"), key = localStorage.getItem("key");
+  location.replace("https://courtclips.vercel.app/?" + new URLSearchParams({ ...(key && { k: key }), ...(was && { r: was }) }));
+  throw new Error("moved");  // nothing more runs here
+}
+const was = new URLSearchParams(location.search).get("r");
+if (was && /^[\w-]{8,64}$/.test(was)) localStorage.setItem("rater", was);
+// Who this is leaves the address at once: a link copied from the bar must not make everyone the same person
+if (was) history.replaceState(null, "", arrived ? "?k=" + encodeURIComponent(arrived) : location.pathname);
 // Nobody signs in: this browser is one rater
 const rater = localStorage.getItem("rater") || crypto.randomUUID();
 localStorage.setItem("rater", rater);
