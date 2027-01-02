@@ -32,6 +32,8 @@ test("a wrong or missing key gets nothing, and a rater's key can't send a match 
   assert.equal((await call({ do: "send", youtube: "aaaaaaaaaaa", rallies: [[1, 9]] })).status, 401);
   assert.equal((await call({ do: "answers", youtube: "aaaaaaaaaaa" })).status, 401);
   assert.equal((await call({ do: "matches" })).status, 401);
+  assert.equal((await call({ do: "hide", youtube: "aaaaaaaaaaa" })).status, 401);
+  for (const owners of ["send", "answers", "matches", "hide"]) assert.equal((await call({ do: [owners], youtube: "aaaaaaaaaaa", rallies: [[1, 9]] })).status, 400, owners);  // not by wrapping the name either
   assert.equal((await call({ do: "next", rater: person(1) }, "rater-key-for-tests", "GET")).status, 405);
 });
 
@@ -80,6 +82,18 @@ test("now and then a rally someone else answered comes first, and otherwise the 
   roll.mock.mockImplementation(() => 0.01);
   assert.equal((await next(3)).id, first.id);
   assert.ok(await next(1), "with nothing answered by others left for them, they still get an unrated one");
+});
+
+test("a match taken off the site isn't handed out, keeps its answers, and comes back when sent again", { skip }, async () => {
+  await send([[10, 20], [30, 40]]);
+  await call({ do: "answer", rater: person(1), rally: (await next(1)).id, ends: "good" });
+  assert.equal((await call({ do: "hide", youtube: "bbbbbbbbbbb" }, "owner-key-for-tests")).status, 400);
+  assert.deepEqual((await call({ do: "hide", youtube: "aaaaaaaaaaa" }, "owner-key-for-tests")).data, { hidden: true });
+  assert.equal(await next(2), null);
+  assert.equal((await answers()).length, 1);
+  assert.equal((await call({ do: "matches" }, "owner-key-for-tests")).data.matches[0].gone, true);
+  await send([[10, 20]]);
+  assert.ok(await next(2));
 });
 
 test("two answers are enough, and being handed a rally without answering isn't one", { skip }, async () => {

@@ -110,6 +110,14 @@ const does = {
     return { matches: rows };
   },
 
+  // For the app: takes a match off the site. Nobody is handed it again, its answers are kept, and sending it again puts it back
+  async hide(body) {
+    need(/^[A-Za-z0-9_-]{11}$/.test(body.youtube || ""), "That isn't a YouTube video.");
+    const { rowCount } = await pool.query("update match set gone = true where youtube = $1", [body.youtube]);
+    need(rowCount, "That match isn't on the site.");
+    return { hidden: true };
+  },
+
   // For the app: everything people have said about one match, by rally times
   async answers(body) {
     need(/^[A-Za-z0-9_-]{11}$/.test(body.youtube || ""), "That isn't a YouTube video.");
@@ -119,13 +127,14 @@ const does = {
     return { answers: rows };
   },
 };
-const OWNERS = ["send", "answers", "matches"];
+const OWNERS = ["send", "answers", "matches", "hide"];
 
 module.exports = async (req, res) => {
   try {
     if (req.method !== "POST") throw new Refused(405, "Post only.");
     const body = req.body;
-    need(body && typeof body === "object" && Object.hasOwn(does, body.do), "Nothing to do.");
+    // A string and nothing else: ["send"] would name the same action and slip past the owners' check below
+    need(body && typeof body === "object" && typeof body.do === "string" && Object.hasOwn(does, body.do), "Nothing to do.");
     const given = (req.headers.authorization || "").replace(/^Bearer /, "");
     const owner = holds(given, process.env.OWNER_KEY);
     if (!owner && (OWNERS.includes(body.do) || !holds(given, process.env.RATER_KEY))) throw new Refused(401, "This link doesn't work. Ask whoever invited you for a new one.");
