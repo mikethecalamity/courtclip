@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CourtClip</title>
+<title>CourtClips</title>
 <style>
   :root { color-scheme: dark light; --bg: #141415; --card: #19191b; --raised: #232325; --text: #ededed; --dim: #a1a1a6; --line: #ededed1f; --field: #76767c;
     --accent: #4cc38a; --on-accent: #0c1f16; --error: #ff7b72; --tile: #000; }
@@ -117,7 +117,7 @@
 </head>
 <body>
 <main>
-  <h1>CourtClip <span id="version" class="small"></span></h1>
+  <h1>CourtClips <span id="version" class="small"></span></h1>
   <details id="setup" open>
   <summary>Match</summary>
   <form id="form">
@@ -152,7 +152,7 @@
   </section>
   <details id="ref" hidden>
     <summary>Mark your ref</summary>
-    <p class="small">Drag a box around your ref, arms included. CourtClip then measures how the ref moves at each whistle.</p>
+    <p class="small">Drag a box around your ref, arms included. CourtClips then measures how the ref moves at each whistle.</p>
     <div id="still"><img id="shot" alt="A picture from the match"><div id="box" hidden></div></div>
     <p><button id="saveref" type="button" class="quiet" disabled>Save the box</button> <button id="other" type="button" class="quiet">Another picture</button> <button id="noref" type="button" class="quiet">No ref in the picture</button> <span id="refnote" role="status" aria-live="polite"></span></p>
   </details>
@@ -181,7 +181,7 @@
 const $ = (id) => document.getElementById(id);
 const post = (path, body) => fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
   .then(async (r) => ({ ok: r.ok, ...(await r.json()) }))
-  .catch(() => ({ ok: false, error: "CourtClip isn't running. Start it again." }));
+  .catch(() => ({ ok: false, error: "CourtClips isn't running. Start it again." }));
 const clock = (s) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
 let shown = "", listed = "", exporting = false, current = 0, ref = null, asking = false;
 const still = () => `/still?${picture}&${Date.now()}`;  // a new address each time: the same one would keep showing the last match's picture
@@ -256,7 +256,7 @@ function draw(state) {
   if (now === shown) return;
   shown = now;
   const working = state.status === "working", done = state.status === "done";
-  $("version").textContent = state.version;  // which CourtClip is running: the same words start the log
+  $("version").textContent = state.version;  // which CourtClips is running: the same words start the log
   $("pulled").textContent = state.pulled ? `From the review site: ${state.pulled}` : "";
   $("go").disabled = working && !state.adding;  // more matches can join a run for the review site
   const many = state.matches.length > 0;  // a run for the review site: a line for each match, no clips and no score
@@ -274,7 +274,7 @@ function draw(state) {
   // Asked once for each match, before the long watch; after that it's there to change
   $("ref").hidden = !state.asking && !(done && state.rallies.length);
   $("noref").hidden = !state.asking;
-  if (state.asking && state.asking !== asking) { $("ref").open = true; ref = null; showBox(); picture = 0; $("shot").src = still(); $("refnote").textContent = "CourtClip is waiting for this"; $("saveref").disabled = true; }
+  if (state.asking && state.asking !== asking) { $("ref").open = true; ref = null; showBox(); picture = 0; $("shot").src = still(); $("refnote").textContent = "CourtClips is waiting for this"; $("saveref").disabled = true; }
   if (asking && !state.asking) $("ref").open = false;  // answered: out of the way of the clips
   asking = state.asking;
   const status = $("status");
@@ -382,7 +382,7 @@ function draw(state) {
 async function poll() {
   const state = await fetch("/state").then((r) => r.json()).catch(() => null);
   if (state) draw(state);
-  else { shown = ""; $("working").hidden = true; $("status").className = "error"; $("status").textContent = "CourtClip isn't running. Start it again."; }
+  else { shown = ""; $("working").hidden = true; $("status").className = "error"; $("status").textContent = "CourtClips isn't running. Start it again."; }
   setTimeout(poll, 1500);
 }
 $("form").addEventListener("submit", async (event) => {

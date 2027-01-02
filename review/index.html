@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>CourtClip Review</title>
+<title>CourtClips Review</title>
 <style>
-  /* The same colours and buttons as the app's page (courtclip/page.html) */
+  /* The same colours and buttons as the app's page (courtclips/page.html) */
   :root { color-scheme: dark light; --bg: #141415; --card: #19191b; --raised: #232325; --text: #ededed; --dim: #a1a1a6; --line: #ededed1f; --field: #76767c;
     --accent: #4cc38a; --on-accent: #0c1f16; --error: #ff7b72; }
   @media (prefers-color-scheme: light) { :root { --bg: #fafafa; --card: #fff; --raised: #f4f4f5; --text: #171717; --dim: #525252; --line: #1717171f; --field: #85858b;
@@ -53,7 +53,7 @@
 </head>
 <body>
 <main>
-  <header><h1>CourtClip Review</h1><span><span id="count" class="small"></span> <button id="how">How it works</button></span></header>
+  <header><h1>CourtClips Review</h1><span><span id="count" class="small"></span> <button id="how">How it works</button></span></header>
   <p id="note" role="status">One moment</p>
   <div id="rating" hidden>
     <div id="clip"><div id="player"></div></div>
@@ -94,7 +94,7 @@
 </dialog>
 <script>
 const $ = (id) => document.getElementById(id);
-const LEAD = 2.0, TAIL = 2.5;  // seconds shown before the serve and after the point: the app's own (courtclip/app.py)
+const LEAD = 2.0, TAIL = 2.5;  // seconds shown before the serve and after the point: the app's own (courtclips/app.py)
 
 // The link carries the key. It stays in the address, so a bookmark or "open in browser" still works, and is kept here too
 const arrived = new URLSearchParams(location.search).get("k");

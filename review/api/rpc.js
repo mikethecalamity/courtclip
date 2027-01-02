@@ -1,4 +1,4 @@
-// The whole back end of CourtClip Review: one address, and "do" says what's wanted.
+// The whole back end of CourtClips Review: one address, and "do" says what's wanted.
 // Rules: docs/spec/review.md, "The website".
 const { Pool } = require("pg");
 const { createHash, timingSafeEqual } = require("node:crypto");

@@ -8,7 +8,7 @@ import re
 import subprocess
 import sys
 
-ROOT = re.compile(r"^(courtclip|docs|tools|tests|\.claude)/")
+ROOT = re.compile(r"^(courtclips|docs|tools|tests|\.claude)/")
 IS_DOC = re.compile(r"^[\w./-]+\.md$")
 
 

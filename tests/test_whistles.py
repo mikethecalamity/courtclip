@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from courtclip.whistles import SR, find_whistles, frames, side, spectrum
+from courtclips.whistles import SR, find_whistles, frames, side, spectrum
 
 
 def sound(seconds, tones):

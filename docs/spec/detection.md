@@ -2,7 +2,7 @@
 
 Finding rallies and ranking them. Part of the spec: start at `SPEC.md`.
 
-Code: `courtclip/whistles.py` (sound to whistles), `courtclip/rallies.py` (whistles and movement to rallies, ranking), `courtclip/media.py` (`movement` reads the picture), `tests/test_whistles.py`, `tests/test_rallies.py`
+Code: `courtclips/whistles.py` (sound to whistles), `courtclips/rallies.py` (whistles and movement to rallies, ranking), `courtclips/media.py` (`movement` reads the picture), `tests/test_whistles.py`, `tests/test_rallies.py`
 
 ## Finding whistles
 
@@ -35,7 +35,7 @@ probably missed.
 
 ## Checking a match against its score
 
-`python -m courtclip check LINK --points N` counts the rallies and compares with the points played (Mike, Jan 1: the scores say
+`python -m courtclips check LINK --points N` counts the rallies and compares with the points played (Mike, Jan 1: the scores say
 how many rallies there should be). The page takes the points too.
 
 **Up to 10% more rallies than points is normal**: some rallies are replayed, so they end without a point (Mike, Jan 1, a gut feel, not
@@ -85,7 +85,7 @@ Two real matches from the same gym, one on each court, with the numbers taken fr
   Tell people to box the upper body, not the whole stand.
 - **The next court's whistles are heard shorter, and that is now used** (Jan 2). On that match the longest toot of a
   signal is 1.14 s for a real end and 0.75 s for a whistle that isn't this court's. A whistle shorter than the match's
-  usual one now costs less to leave out, and a longer one more (`LONG` in `courtclip/rallies.py`), within a limit
+  usual one now costs less to leave out, and a longer one more (`LONG` in `courtclips/rallies.py`), within a limit
   (`CHEAPEST`). On that match: of the 17 rated clips that were wrong, 5 change the right way; of the 13 that were
   right, 2 change; the count stays where it was, 279 for 278 (226 to 249 would be normal). Without the limit it was 8
   and 3, and 260 rallies, but a made-up match whose referee blows short for a while then lost a third of its rallies,

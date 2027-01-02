@@ -40,13 +40,13 @@ all together.
 
 - Never let two agents edit the same file.
 - Finished work that passes its checks is always merged to `main` and pushed: Mike runs what `git pull` gives him. Only until
-  CourtClip works well; then big changes get tested on their own branch first (Mike, Jan 1).
+  CourtClips works well; then big changes get tested on their own branch first (Mike, Jan 1).
 - Give each agent the specific files and goal in its prompt; they don't see this conversation.
 - Verify reports before acting on them. Haiku agents can be wrong.
 - Work isn't done until the tests pass and code-reviewer has no "Must fix" items. Fix the "Should fix" items and nitpicks too; for one
   that's wrong or would make things worse, tell Mike why it was left.
 
-## CourtClip specifics
+## CourtClips specifics
 
 - Python, run as `python` (never `python3` in docs or usage lines). A script that changes files takes `--dry-run`.
 - Checks: `python -m unittest discover -s tests` and `python tools/check_docs.py`.

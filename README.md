@@ -1,8 +1,8 @@
-# CourtClip
+# CourtClips
 
 Automatic highlight and blooper clips from full match video.
 
-Give it a full volleyball match, as a YouTube link or a video file. CourtClip listens for the ref's whistles, watches for the players
+Give it a full volleyball match, as a YouTube link or a video file. CourtClips listens for the ref's whistles, watches for the players
 standing still before each serve, cuts the match into rallies, and shows the longest ones for you to pick. Picked rallies are saved as vertical clips, ready to post.
 
 ## On Windows
@@ -26,7 +26,7 @@ If a link fails because YouTube wants you to "confirm you're not a bot":
 2. Sign in with the Chrome window that opens, then close that window.
 3. Click **Find rallies** with **Use my YouTube sign-in** ticked (the sign-in button ticks it).
 
-The sign-in stays for next time, even with a new download of CourtClip. It's kept apart from your everyday Chrome, in the
+The sign-in stays for next time, even with a new download of CourtClips. It's kept apart from your everyday Chrome, in the
 `.courtclip/chrome` folder in your user folder; delete that folder to sign out.
 
 YouTube can limit accounts used for downloading, so a spare account is safest. A video file needs no sign-in.
@@ -35,7 +35,7 @@ YouTube can limit accounts used for downloading, so a spare account is safest. A
 
 Every point is one rally, so the points played say about how many rallies there should be. Replays can add up to 10% more:
 
-    .venv\Scripts\python -m courtclip check https://youtu.be/VIDEO --points 93
+    .venv\Scripts\python -m courtclips check https://youtu.be/VIDEO --points 93
 
 ## Where things stand
 

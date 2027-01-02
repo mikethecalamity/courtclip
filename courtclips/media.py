@@ -161,7 +161,7 @@ def movement(file, each=0.2, seen=lambda seconds: False, start=0, end=None, card
         told.seek(0)
         said = told.read(1_000_000).decode(errors="replace")  # the start is enough: a damaged video can fill pages
     using = re.search(r"Using auto hwaccel type (\w+)", said)
-    log, gave_up = logging.getLogger("courtclip"), "Failed setup for format" in said or "No device available" in said
+    log, gave_up = logging.getLogger("courtclips"), "Failed setup for format" in said or "No device available" in said
     if ffmpeg.returncode and not ended:
         if card:  # the card gave up partway: watch it again the slow way
             log.info("Couldn't read the picture with the graphics card, trying the processor")

@@ -1,8 +1,8 @@
 """The page on this computer: paste a link, look at the ranked rallies, pick some, export them (docs/spec/review.md).
 
 Usage:
-    python -m courtclip                       open the page
-    python -m courtclip check LINK --points N  count the rallies in a match and compare with the points played
+    python -m courtclips                       open the page
+    python -m courtclips check LINK --points N  count the rallies in a match and compare with the points played
 """
 import argparse
 from collections import Counter
@@ -56,7 +56,7 @@ OLD_LABELS = {"good": {"starts": "good", "ends": "good"}, "late": {"starts": "la
 job = {"steps": [], "status": "idle", "step": "", "share": None, "title": "", "rallies": [], "error": "", "points": None, "found": 0, "span": None, "ref": None, "asking": False, "matches": [], "adding": False}
 more = []  # links sent while several matches are being run: they join that run. Touched only with `lock` held
 lock = threading.Lock()
-log = logging.getLogger("courtclip")
+log = logging.getLogger("courtclips")
 answered = threading.Event()  # the ref's box was drawn, or there's no ref to draw it around
 stop, enough = threading.Event(), threading.Event()  # the page's two buttons: give up, or go on with what this step has so far
 
@@ -72,7 +72,7 @@ def clock(seconds):
 
 @functools.lru_cache(maxsize=None)
 def running():
-    """Which CourtClip this is: its git commit and when that was made, as "13e120c 2027-01-02 04:58". "?" without git (a ZIP)."""
+    """Which CourtClips this is: its git commit and when that was made, as "13e120c 2027-01-02 04:58". "?" without git (a ZIP)."""
     try:
         told = subprocess.run(["git", "log", "-1", "--format=%h %cd", "--date=format-local:%Y-%m-%d %H:%M"], cwd=Path(__file__).parent, capture_output=True, text=True)
     except OSError:
@@ -91,7 +91,7 @@ def start_log():
     handler.setFormatter(logging.Formatter("%(asctime)s %(message)s", "%H:%M:%S"))
     log.addHandler(handler)
     log.setLevel(logging.INFO)
-    log.info("CourtClip %s, Python %s, %s, yt-dlp %s", running(), platform.python_version(), platform.platform(), version("yt-dlp"))
+    log.info("CourtClips %s, Python %s, %s, yt-dlp %s", running(), platform.python_version(), platform.platform(), version("yt-dlp"))
     print(f"Log: {file}")
 
 
@@ -902,7 +902,7 @@ def check(source, points):
 
 
 def main():
-    parser = argparse.ArgumentParser(prog="python -m courtclip", description="Rally clips from a full match video.")
+    parser = argparse.ArgumentParser(prog="python -m courtclips", description="Rally clips from a full match video.")
     sub = parser.add_subparsers(dest="command")
     checker = sub.add_parser("check", help="count the rallies in a match and compare with the points played")
     checker.add_argument("source", help="a YouTube link, or a video file on this computer")
@@ -919,9 +919,9 @@ def main():
     try:
         server = Server(("127.0.0.1", PORT), Handler)  # this computer only, never the network
     except OSError:
-        return print(f"CourtClip is already open at http://127.0.0.1:{PORT}")
+        return print(f"CourtClips is already open at http://127.0.0.1:{PORT}")
     move_old_work(HOME / "work", WORK)
-    print(f"CourtClip {running()} is open at http://127.0.0.1:{PORT}  (Ctrl+C here to stop)")
+    print(f"CourtClips {running()} is open at http://127.0.0.1:{PORT}  (Ctrl+C here to stop)")
     start_log()
     webbrowser.open(f"http://127.0.0.1:{PORT}/{page}")
     try:

@@ -12,9 +12,9 @@ import numpy as np
 from yt_dlp.cookies import YoutubeDLCookieJar
 from yt_dlp.utils import DownloadError
 
-from courtclip import app, media, signin
-from courtclip.rallies import Rally
-from courtclip.whistles import SR, Whistle
+from courtclips import app, media, signin
+from courtclips.rallies import Rally
+from courtclips.whistles import SR, Whistle
 
 from test_whistles import sound
 
@@ -56,7 +56,7 @@ class Analyse(unittest.TestCase):
             mock.patch.object(media, "length", return_value=3600),
             mock.patch.object(media, "sound", lambda file, sides=1, **stretch: asked.update(stretch) or playing([samples])(file, sides)),
             mock.patch.object(media, "movement", return_value=None),
-            self.assertLogs("courtclip", "INFO") as logged,
+            self.assertLogs("courtclips", "INFO") as logged,
         ):
             rallies, span = app.analyse("match.mp4", start=600, end=640)
         self.assertEqual((asked, span), ({"start": 600, "end": 640}, (600, 640)))
@@ -93,7 +93,7 @@ class Analyse(unittest.TestCase):
             app.watch(match, 0, 80, lambda s: s >= 10)  # cut short: only what was watched is kept
             app.watch(match, 0, 5, lambda s: False)
             app.watch(match, 0, 50, lambda s: False)
-            (Path(folder) / "match.watched.npz").write_bytes(b"")  # CourtClip was closed while saving
+            (Path(folder) / "match.watched.npz").write_bytes(b"")  # CourtClips was closed while saving
             app.watch(match, 0, 50, lambda s: False)
             ref = []
             app.watch(match, 0, 50, lambda s: False, box=[0.8, 0.2, 0.1, 0.3], ref=ref)  # a box drawn since: watched again, for the box
@@ -155,7 +155,7 @@ class Watching(unittest.TestCase):
 
         says = b""
         with mock.patch("subprocess.Popen", Ffmpeg):
-            with self.assertLogs("courtclip") as logged:
+            with self.assertLogs("courtclips") as logged:
                 where = []
                 times, moved = media.movement("match.mp4", start=60, where=where)
         # The picture flips between black and bright, then only its top right part does. The card's half-read start is dropped
@@ -169,16 +169,16 @@ class Watching(unittest.TestCase):
         both = [bytes(160 * 90 * 2), bytes(160 * 90) + corner.tobytes()]
         ffmpeg = mock.MagicMock(returncode=0, stdout=mock.Mock(read=mock.Mock(side_effect=both + [b""])))
         ffmpeg.__enter__.return_value = ffmpeg
-        with mock.patch("subprocess.Popen", return_value=ffmpeg) as started, self.assertLogs("courtclip"):
+        with mock.patch("subprocess.Popen", return_value=ffmpeg) as started, self.assertLogs("courtclips"):
             boxed = []
             self.assertEqual(media.movement("match.mp4", box=[0.8, 0.2, 0.1, 0.3], ref=boxed), ([0.2], [0.0]))
         self.assertEqual(np.array(boxed).tolist(), [last.tolist()])
         self.assertIn("crop=iw*0.1000:ih*0.3000:iw*0.8000:ih*0.2000", started.call_args.args[0][started.call_args.args[0].index("-vf") + 1])
         for says, who in ((b"[dec:h264] Using auto hwaccel type d3d11va with new default device.", "graphics card (d3d11va)"),
                           (b"Using auto hwaccel type d3d11va with new default device.\nFailed setup for format d3d11: hwaccel", "processor")):
-            with mock.patch("subprocess.Popen", Ffmpeg), self.assertLogs("courtclip") as logged:
+            with mock.patch("subprocess.Popen", Ffmpeg), self.assertLogs("courtclips") as logged:
                 media.movement("match.mp4")
-            self.assertEqual(logged.output, [f"INFO:courtclip:Picture read by the {who}"])
+            self.assertEqual(logged.output, [f"INFO:courtclips:Picture read by the {who}"])
         self.assertEqual(([round(at, 1) for at in times], moved), ([60.2, 60.4, 60.6], [1.0, 1.0, 0.0]))
 
 
@@ -295,7 +295,7 @@ class Log(unittest.TestCase):
 
     def test_says_what_each_whistle_was_taken_for(self):
         whistles = [Whistle(t, t + 0.5, 3700.0, -20.0) for t in (5, 12, 21.4, 25.4)]
-        with self.assertLogs("courtclip", "INFO") as logged:
+        with self.assertLogs("courtclips", "INFO") as logged:
             app.log_match(whistles, None, app.find_rallies(whistles))
         text = "\n".join(logged.output)
         self.assertIn("0:05.0 serve 0.5s\n0:12.0 end 0.5s\n0:21.4 serve 0.5s\n0:25.4 end 0.5s", text)
@@ -320,7 +320,7 @@ class Log(unittest.TestCase):
             mock.patch.object(app, "fetch", return_value=(Path("match.mp4"), "Match")),
             mock.patch.object(media, "length", return_value=90),
             mock.patch.object(app, "analyse", analyse),
-            self.assertLogs("courtclip", "INFO") as logged,
+            self.assertLogs("courtclips", "INFO") as logged,
         ):
             app.run("match.mp4", None)
         self.assertEqual([r.getMessage() for r in logged.records][2:], ["Watching for the serves", "  30%", "  100%", "Failed"])
@@ -481,7 +481,7 @@ class Page(unittest.TestCase):
             self.assertEqual(self.ask("POST", "/signin", {}), 200)
             self.assertIn(signin.PAGE, start.call_args.args)
         with mock.patch.object(signin, "start", side_effect=RuntimeError("Couldn't find Chrome on this computer")):
-            with self.assertLogs("courtclip"):
+            with self.assertLogs("courtclips"):
                 self.assertEqual(self.ask("POST", "/signin", {}), 500)
 
     def test_crop_at_the_left_edge_stays_there(self):

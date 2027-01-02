@@ -1,7 +1,7 @@
 import unittest
 
-from courtclip.rallies import find_rallies, rank, signals, stillness
-from courtclip.whistles import Whistle
+from courtclips.rallies import find_rallies, rank, signals, stillness
+from courtclips.whistles import Whistle
 
 
 def match(rally_lengths, pause=9.0, start=10.0):

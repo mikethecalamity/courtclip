@@ -2,7 +2,7 @@
 
 Where clips are looked at and picked. Part of the spec: start at `SPEC.md`.
 
-Code: `courtclip/app.py` (the page's server, and the `check` command), `courtclip/page.html` (the page), `courtclip/signin.py` (the YouTube sign-in), `tests/test_app.py`
+Code: `courtclips/app.py` (the page's server, and the `check` command), `courtclips/page.html` (the page), `courtclips/signin.py` (the YouTube sign-in), `tests/test_app.py`
 
 ## The goal
 
@@ -14,7 +14,7 @@ Two parts (Mike, Jan 1):
 
 ## Rules
 
-- **A person picks.** CourtClip ranks the rallies; people choose what's worth posting. Nothing is posted that nobody looked at.
+- **A person picks.** CourtClips ranks the rallies; people choose what's worth posting. Nothing is posted that nobody looked at.
 - **No video is uploaded** (Mike, Jan 2, replacing "only clips are uploaded"): the matches are public on YouTube already, so
   the app sends only each rally's start and end, and the website plays that stretch of the YouTube video. A match from a
   file on the computer can't be shown there.
@@ -54,13 +54,13 @@ mode (this look: Mike, Jan 1).
   sides (Mike, Jan 2: under it they were cut off). Previous and Next play
   the clip that comes up. **Show: All** brings back the grid. Picks and answers stay when the view changes.
 - **Mark your ref** (Mike, Jan 2: the camera doesn't move, so one box drawn on a still does for the whole match). The
-  first time a match is run, CourtClip stops after the download, shows a picture from the match and waits for a box
+  first time a match is run, CourtClips stops after the download, shows a picture from the match and waits for a box
   dragged around the ref, before the long watch (Mike, Jan 2: not a second run for it). **Another picture** shows a
   different moment, **No ref in the picture** goes on without a box. The answer is kept in `.work` for that match, so it
   asks once. After a run the same panel changes the box, and the next run then watches the match again. Which parts of
   the box's inside moved is saved in the numbers file, 5 times a second. Only collected so far: the rallies found don't
   use it yet.
-- The page's heading, the window it was started from and the first line of the log all say which CourtClip is running: its
+- The page's heading, the window it was started from and the first line of the log all say which CourtClips is running: its
   commit and when that was made (Mike, Jan 2: to know the right one is running after a pull).
 - Once clips are showing, the box the match was asked for in folds away to a line, **Match**, that opens it again. An
   answer about a clip's end pauses the clip (Mike, Jan 2: more room, and nothing to watch past the end).
@@ -84,7 +84,7 @@ mode (this look: Mike, Jan 1).
   tell, or a name of his own (a double, a lift, a three-man attack), which becomes a button from then on. Whistles come
   in an order that jumps around the match. Any downloaded match in `.work` that was run with its ref marked can be picked, and the one on the page: nothing
   is pasted or downloaded again. A video file's match can only be named while it is the one on the page. The names are kept in `.work/<match>.signals.json` and the pictures in
-  `.work/<match>.signals/`; both stay on Mike's computer. `signals.bat` (`python -m courtclip signals`) opens this alone
+  `.work/<match>.signals/`; both stay on Mike's computer. `signals.bat` (`python -m courtclips signals`) opens this alone
   in a second window, so it can be used while the first is running matches.
 - **What's on the site** lists the matches on the review site, each as a link to its video with its rallies and
   answers, and **Take off the site** beside it (Mike, Jan 2: too many from one court, not enough from the other). A
@@ -116,8 +116,8 @@ mode (this look: Mike, Jan 1).
 - **YouTube sign-in** (Mike asked for a sign-in, Jan 1), for when YouTube refuses a link with "confirm you're not a bot":
   **Sign in to YouTube** opens a Chrome window and ticks **Use my YouTube sign-in**. Chrome, because Mike doesn't want to install
   Firefox (Mike, Jan 1).
-  - The sign-in stays in CourtClip's own Chrome profile, `.courtclip/chrome` in the user's home folder, apart from everyday
-    Chrome. A new download of CourtClip keeps it; deleting that folder signs out.
+  - The sign-in stays in CourtClips' own Chrome profile, `.courtclip/chrome` in the user's home folder, apart from everyday
+    Chrome. A new download of CourtClips keeps it; deleting that folder signs out.
   - The sign-in window has no debugging attached: Google refuses sign-ins in a browser a program is driving. Cookies are read
     later by opening Chrome out of sight. Only YouTube's are used, and they're held only in memory.
   - Google's own "allow this app" access can't download videos.
@@ -133,14 +133,16 @@ Decided (Mike, Jan 2):
   anyway). Sending matches and reading the answers take a second key that only the app has.
 - It has the same viewer and buttons as the app's page, one clip at a time, and works on a phone: the clip on top, every
   button under it, nothing to scroll. It has no box for a link and no ref's box: matches are set up in the app.
-- It is called CourtClip Review, at `courtclip-review.vercel.app`, on a Vercel project named `courtclip` (Mike, Jan 2).
-  `courtclip.vercel.app` was taken.
+- It is called CourtClips Review, at `courtclips.vercel.app`, on a Vercel project named `courtclips` (Mike, Jan 2). The
+  app was CourtClip until then: `courtclip.vercel.app` and `courtclip.app` were taken, so Mike added an s to everything.
+  The first address, `courtclip-review.vercel.app`, still works: it was already sent to people. The hidden settings
+  folder in the user's home folder is still `.courtclip`, so the sign-in and the site's key carry over.
   Supabase was dropped: its free plan allows two projects and Mike's two are in use.
 - When a clip ends, the player shows a play button that runs the clip again, not YouTube's own replay, which would start
   the whole match from the top (Mike, Jan 2).
 - It is only for reviewing (Mike, Jan 2): no Pick box, no crop, zoom or export. Picking clips and cutting them for
   Instagram stay in the app.
-- It lives in this repository, which Mike will make private, as a part of its own beside the app: `courtclip/` stays the
+- It lives in this repository, which Mike will make private, as a part of its own beside the app: `courtclips/` stays the
   app on Mike's computer, the website gets its own folder.
 - Each person's answers are kept apart, so a clip two people rated the same way counts for more than one rating.
 - It is wanted now (Mike, Jan 2): the first rule learned from ratings came only once there were more of them, and the

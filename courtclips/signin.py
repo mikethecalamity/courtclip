@@ -1,4 +1,4 @@
-"""A YouTube sign-in kept in a Chrome profile of CourtClip's own, apart from the person's everyday Chrome (docs/spec/review.md).
+"""A YouTube sign-in kept in a Chrome profile of CourtClips' own, apart from the person's everyday Chrome (docs/spec/review.md).
 
 The sign-in window is plain Chrome with nothing attached: Google refuses sign-ins in a browser a program is driving. Once it's closed,
 Chrome is opened out of sight on the same profile and asked for YouTube's cookies, since only Chrome itself can unlock them."""
@@ -14,7 +14,7 @@ from pathlib import Path
 
 from websockets.sync.client import connect
 
-PROFILE = Path.home() / ".courtclip" / "chrome"  # outside the project: a new download of CourtClip keeps the sign-in
+PROFILE = Path.home() / ".courtclip" / "chrome"  # outside the project: a new download of CourtClips keeps the sign-in
 PAGE = "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26next%3D%252F"
 
 using = threading.Lock()  # one Chrome at a time can have the profile open
@@ -57,7 +57,7 @@ def read():
     address = PROFILE / "DevToolsActivePort"  # Chrome writes where it's listening here
     address.unlink(missing_ok=True)
     hidden = start("--headless=new", "--remote-debugging-port=0", "about:blank")
-    atexit.register(hidden.kill)  # CourtClip closed partway must not leave it running
+    atexit.register(hidden.kill)  # CourtClips closed partway must not leave it running
     try:
         stop = time.monotonic() + 20
         while not (address.is_file() and len(lines := address.read_text().split()) == 2):

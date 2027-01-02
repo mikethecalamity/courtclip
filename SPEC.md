@@ -1,10 +1,10 @@
-# CourtClip: product spec
+# CourtClips: product spec
 
 Give it a full match video (a YouTube link or a file), get a short list of ranked rally clips to pick from, and export the picks ready to post. Built
 first for Mike's rec volleyball league, which films about 3 hours of games a week and wants highlights and bloopers for a league
 Instagram account.
 
-This describes CourtClip as it is, with the rules Mike has set. Open work is in `TODO.md`.
+This describes CourtClips as it is, with the rules Mike has set. Open work is in `TODO.md`.
 
 ## Where to look
 
@@ -39,7 +39,7 @@ short stretch (`docs/spec/detection.md`, "What was measured").
 - **A desktop app and a website** (Mike, Jan 1). The app on Mike's computer finds a match's rallies and sends their times; on the
   website, players and admins rate and flag them as clips played from YouTube (`docs/spec/review.md`). The app comes first, with a page of
   its own, so finding and cutting stay apart from the page.
-- **The name is CourtClip**, one word, singular (Mike, Jan 1).
+- **The name is CourtClips**, one word, singular (Mike, Jan 1).
 - **This repository is public.** No video, sound or pictures from real games in it, and made-up names only.
 
 ## The camera

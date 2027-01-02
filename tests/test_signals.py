@@ -9,7 +9,7 @@ from unittest import mock
 
 import numpy as np
 
-from courtclip import app, media
+from courtclips import app, media
 
 
 class Signals(unittest.TestCase):
