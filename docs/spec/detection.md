@@ -97,6 +97,10 @@ Two real matches from the same gym, one on each court, with the numbers taken fr
 - **Which set a clip is from** (Mike, Jan 2), when a whole match is given. Mike's guess is the long whistle that ends a set. On
   the one match looked at that doesn't show: the longest whistles are mid-set, and with the next court's whistles there is never
   more than 30 seconds of quiet. Counting rallies against each set's score would do it, once the rally count can be trusted.
+- **One learned model for every gym** (Mike, Jan 2): trained on matches from several gyms, not one model for each. It is
+  kept in this repository as a small file of numbers, so `git pull` brings it; if it grows past what a repository should
+  hold, it moves to a release download. The matches, ratings and numbers files it is trained from never go in the
+  repository.
 - **Read the ref's hand signals** (Mike, Jan 1): two thumbs up is a replay, another signal ends a real point. A signal right after a
   whistle would also show that the whistle was this court's. Mike can see them in his own 1080p video, but not every video will
   show them, so nothing may depend on it.
