@@ -593,8 +593,13 @@ class Handler(BaseHTTPRequestHandler):
             # Where people didn't agree, a link to each rally for Mike to judge himself (docs/spec/review.md)
             recheck = sorted({f"https://youtu.be/{video}?t={int(max(0, one['start'] - LEAD))}" for video, each in said.items() for one in each if one.get("disagreed")})
             # How many rallies each person rated, most first. A person is one browser: the site keeps no names or addresses
-            people = sorted(Counter(one["rater"] for each in said.values() for one in each).values(), reverse=True)
-            (WORK / "review-answers.json").write_text(json.dumps({"people": people, "recheck": recheck, "answers": said}, indent=1), encoding="utf-8")
+            when = lambda stamp: f"{datetime.fromisoformat(stamp).astimezone():%Y-%m-%d %H:%M}"  # the site's clock is UTC; this computer's here
+            by = {}
+            for one in (one for each in said.values() for one in each):
+                by.setdefault(one["rater"], []).append(one["at"])
+            who = sorted(({"rated": len(times), "first": when(min(times)), "last": when(max(times))} for times in by.values()), key=lambda person: -person["rated"])
+            people = [person["rated"] for person in who]
+            (WORK / "review-answers.json").write_text(json.dumps({"people": who, "recheck": recheck, "answers": said}, indent=1), encoding="utf-8")
             count = sum(len(each) for each in said.values())
             log.info("Review site: %d answers for %d matches from %d people %s, %d rallies to recheck", count, len(said), len(people), people, len(recheck))
             with open(WORK / "review-log.txt", "a", encoding="utf-8") as kept:  # one line a download, to see it grow

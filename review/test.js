@@ -48,7 +48,8 @@ test("an answer is only taken for a rally that person was handed, and can be tak
   assert.equal((await call({ do: "answer", rater: person(1), rally: 1, ends: "good" })).status, 400);
   const rally = await next(1);
   assert.equal((await call({ do: "answer", rater: person(1), rally: rally.id, starts: "good", ends: "late", highlight: true })).status, 200);
-  assert.deepEqual(await answers(), [{ start: 10, end: 20, rater: person(1), starts: "good", ends: "late", not_rally: false, two_serves: false, highlight: true, blooper: false, disagreed: false }]);
+  assert.deepEqual(await answers(), [{ start: 10, end: 20, rater: person(1), starts: "good", ends: "late", not_rally: false, two_serves: false, highlight: true, blooper: false, disagreed: false, at: (await answers())[0].at }]);
+  assert.ok(Date.now() - (await answers())[0].at < 60000, "when it was answered");
   assert.deepEqual(await answers("bbbbbbbbbbb"), []);
   assert.deepEqual((await call({ do: "matches" }, "owner-key-for-tests")).data, { matches: [{ youtube: "aaaaaaaaaaa", gone: false, rallies: 1, answers: 1 }] });
   assert.equal((await call({ do: "next", rater: person(1) })).data.rated, 1);

@@ -1,5 +1,6 @@
 """Sending matches to the review site, and reading its answers back. Made-up videos only."""
 import io
+from datetime import datetime
 import json
 import tempfile
 import threading
@@ -153,8 +154,10 @@ class Page(unittest.TestCase):
         started.assert_called_once_with([ONE, TWO], True)
 
     def test_the_sites_answers_are_kept_beside_the_matches(self):
-        said = {"aaaaaaaaaaa": [{"start": 10, "end": 20, "rater": "someone", "ends": "late", "disagreed": True}, {"start": 10, "end": 20, "rater": "other", "ends": "good", "disagreed": True},
-                                {"start": 40, "end": 50, "rater": "someone", "ends": "good", "disagreed": False}], "bbbbbbbbbbb": []}
+        said = {"aaaaaaaaaaa": [{"start": 10, "end": 20, "rater": "someone", "ends": "late", "disagreed": True, "at": "2027-01-02T15:04:00.000Z"},
+                                {"start": 10, "end": 20, "rater": "other", "ends": "good", "disagreed": True, "at": "2027-01-02T16:00:00.000Z"},
+                                {"start": 40, "end": 50, "rater": "someone", "ends": "good", "disagreed": False, "at": "2027-01-03T09:30:00.000Z"}], "bbbbbbbbbbb": []}
+        local = lambda stamp: f"{datetime.fromisoformat(stamp).astimezone():%Y-%m-%d %H:%M}"
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(app, "WORK", Path(folder) / ".work"), mock.patch.object(site, "answers", return_value=said):
             status, answer = self.ask("/answers", {})
             self.assertEqual((status, answer["answers"], answer["matches"]), (200, 3, 2))
@@ -163,7 +166,9 @@ class Page(unittest.TestCase):
             lines = (Path(folder) / ".work" / "review-log.txt").read_text(encoding="utf-8").splitlines()
             self.assertEqual(len(lines), 2)
             self.assertTrue(lines[0].endswith("3 answers, 2 matches, 2 people [2, 1], 1 to recheck"), lines[0])
-            self.assertEqual(json.loads((Path(folder) / ".work" / "review-answers.json").read_text(encoding="utf-8")), {"people": [2, 1], "recheck": ["https://youtu.be/aaaaaaaaaaa?t=8"], "answers": said})
+            self.assertEqual(json.loads((Path(folder) / ".work" / "review-answers.json").read_text(encoding="utf-8")), {"people": [{"rated": 2, "first": local("2027-01-02T15:04:00+00:00"), "last": local("2027-01-03T09:30:00+00:00")},
+                                         {"rated": 1, "first": local("2027-01-02T16:00:00+00:00"), "last": local("2027-01-02T16:00:00+00:00")}],
+                              "recheck": ["https://youtu.be/aaaaaaaaaaa?t=8"], "answers": said})
         with mock.patch.object(site, "answers", side_effect=RuntimeError("The review site said: no")):
             self.assertEqual(self.ask("/answers", {}), (400, {"error": "The review site said: no"}))
         with mock.patch.object(site, "ask", return_value={"something": "else"}):  # not the site's answer

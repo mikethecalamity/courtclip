@@ -76,7 +76,8 @@ mode (this look: Mike, Jan 1).
 - **Get the site's answers** saves what people said there in `.work/review-answers.json`, by video and by rally start and
   end, to send with a log. Rallies people disagreed on are marked, and listed at the top as links under `recheck`, for
   Mike to judge himself (Mike, Jan 2). It also says how many people rated and how many rallies each, to see whether
-  people are doing it; a person is one browser, and no names or addresses are kept (Mike, Jan 2). Each download adds a dated line with
+  people are doing it; a person is one browser, and no names or addresses are kept (Mike, Jan 2). Every answer carries when it was given,
+  and each person their first and last, in this computer's time (Mike, Jan 2). Each download adds a dated line with
   those counts to `.work/review-log.txt` (Mike, Jan 2).
 - The site's address and the app's key are kept in `.courtclip/site.json` in the user's home folder, beside the sign-in:
   never in this repository, never in a log.
