@@ -597,7 +597,9 @@ class Handler(BaseHTTPRequestHandler):
             (WORK / "review-answers.json").write_text(json.dumps({"people": people, "recheck": recheck, "answers": said}, indent=1), encoding="utf-8")
             count = sum(len(each) for each in said.values())
             log.info("Review site: %d answers for %d matches from %d people %s, %d rallies to recheck", count, len(said), len(people), people, len(recheck))
-            return self.send(200, {"answers": count, "matches": len(said), "people": people, "recheck": len(recheck), "file": str(WORK / "review-answers.json")})
+            with open(WORK / "review-log.txt", "a", encoding="utf-8") as kept:  # one line a download, to see it grow
+                kept.write(f"{datetime.now():%Y-%m-%d %H:%M}  {count} answers, {len(said)} matches, {len(people)} people {people}, {len(recheck)} to recheck\n")
+            return self.send(200, {"answers": count, "matches": len(said), "people": people, "recheck": len(recheck), "file": str(WORK / "review-answers.json"), "log": str(WORK / "review-log.txt")})
         if self.path == "/stop":
             with lock:
                 if job["status"] != "working":

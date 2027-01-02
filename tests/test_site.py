@@ -159,6 +159,10 @@ class Page(unittest.TestCase):
             status, answer = self.ask("/answers", {})
             self.assertEqual((status, answer["answers"], answer["matches"]), (200, 3, 2))
             self.assertEqual((answer["recheck"], answer["people"]), (1, [2, 1]))
+            self.ask("/answers", {})
+            lines = (Path(folder) / ".work" / "review-log.txt").read_text(encoding="utf-8").splitlines()
+            self.assertEqual(len(lines), 2)
+            self.assertTrue(lines[0].endswith("3 answers, 2 matches, 2 people [2, 1], 1 to recheck"), lines[0])
             self.assertEqual(json.loads((Path(folder) / ".work" / "review-answers.json").read_text(encoding="utf-8")), {"people": [2, 1], "recheck": ["https://youtu.be/aaaaaaaaaaa?t=8"], "answers": said})
         with mock.patch.object(site, "answers", side_effect=RuntimeError("The review site said: no")):
             self.assertEqual(self.ask("/answers", {}), (400, {"error": "The review site said: no"}))
